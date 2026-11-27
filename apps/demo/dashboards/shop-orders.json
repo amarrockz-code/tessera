@@ -1,0 +1,204 @@
+{
+  "uid": "shop-orders",
+  "title": "Shop · Orders (MySQL)",
+  "schemaVersion": 1,
+  "time": {
+    "from": "now-30d",
+    "to": "now"
+  },
+  "variables": [
+    {
+      "name": "region",
+      "label": "Region",
+      "type": "query",
+      "datasource": "shop",
+      "query": {
+        "refId": "options",
+        "rawSql": "SELECT DISTINCT region FROM orders ORDER BY 1"
+      },
+      "multi": true
+    }
+  ],
+  "panels": [
+    {
+      "id": 1,
+      "type": "stat",
+      "title": "Orders",
+      "datasource": "shop",
+      "gridPos": {
+        "x": 0,
+        "y": 0,
+        "w": 6,
+        "h": 3
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "rawSql": "SELECT COUNT(*) AS orders FROM orders WHERE $__timeFilter(created_at) AND region IN ($region)"
+        }
+      ]
+    },
+    {
+      "id": 2,
+      "type": "stat",
+      "title": "Revenue",
+      "datasource": "shop",
+      "gridPos": {
+        "x": 6,
+        "y": 0,
+        "w": 6,
+        "h": 3
+      },
+      "options": {
+        "color": "good"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "rawSql": "SELECT SUM(amount) AS revenue FROM orders WHERE $__timeFilter(created_at) AND region IN ($region) AND status = 'fulfilled'"
+        }
+      ]
+    },
+    {
+      "id": 3,
+      "type": "stat",
+      "title": "Average order",
+      "datasource": "shop",
+      "gridPos": {
+        "x": 12,
+        "y": 0,
+        "w": 6,
+        "h": 3
+      },
+      "options": {
+        "decimals": 2
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "rawSql": "SELECT AVG(amount) AS avg_order FROM orders WHERE $__timeFilter(created_at) AND region IN ($region)"
+        }
+      ]
+    },
+    {
+      "id": 4,
+      "type": "stat",
+      "title": "Cancelled",
+      "datasource": "shop",
+      "gridPos": {
+        "x": 18,
+        "y": 0,
+        "w": 6,
+        "h": 3
+      },
+      "options": {
+        "color": "critical"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "rawSql": "SELECT COUNT(*) AS cancelled FROM orders WHERE $__timeFilter(created_at) AND region IN ($region) AND status = 'cancelled'"
+        }
+      ]
+    },
+    {
+      "id": 5,
+      "type": "gauge",
+      "title": "Fulfilled",
+      "datasource": "shop",
+      "gridPos": {
+        "x": 0,
+        "y": 3,
+        "w": 6,
+        "h": 8
+      },
+      "options": {
+        "unit": "%",
+        "decimals": 1,
+        "min": 0,
+        "max": 100,
+        "thresholds": [
+          {
+            "value": 0,
+            "color": "critical"
+          },
+          {
+            "value": 80,
+            "color": "warning"
+          },
+          {
+            "value": 90,
+            "color": "good"
+          }
+        ]
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "rawSql": "SELECT 100 * SUM(status = 'fulfilled') / COUNT(*) AS fulfilled FROM orders WHERE $__timeFilter(created_at) AND region IN ($region)"
+        }
+      ]
+    },
+    {
+      "id": 6,
+      "type": "heatmap",
+      "title": "Orders by hour and weekday (UTC)",
+      "datasource": "shop",
+      "gridPos": {
+        "x": 6,
+        "y": 3,
+        "w": 18,
+        "h": 8
+      },
+      "options": {
+        "color": "palette-1",
+        "unit": "orders"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "rawSql": "SELECT LPAD(HOUR(created_at), 2, '0') AS hour, DATE_FORMAT(created_at, '%a') AS day, COUNT(*) AS orders FROM orders WHERE $__timeFilter(created_at) AND region IN ($region) GROUP BY 1, 2 ORDER BY MIN(WEEKDAY(created_at)), 1"
+        }
+      ]
+    },
+    {
+      "id": 7,
+      "type": "timeseries",
+      "title": "Revenue per day",
+      "datasource": "shop",
+      "gridPos": {
+        "x": 0,
+        "y": 11,
+        "w": 16,
+        "h": 8
+      },
+      "options": {
+        "area": true
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "rawSql": "SELECT $__timeGroup(created_at, 1d) AS time, SUM(amount) AS revenue FROM orders WHERE $__timeFilter(created_at) AND region IN ($region) AND status = 'fulfilled' GROUP BY 1 ORDER BY 1"
+        }
+      ]
+    },
+    {
+      "id": 8,
+      "type": "bar",
+      "title": "Revenue by region",
+      "datasource": "shop",
+      "gridPos": {
+        "x": 16,
+        "y": 11,
+        "w": 8,
+        "h": 8
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "rawSql": "SELECT region, SUM(amount) AS revenue FROM orders WHERE $__timeFilter(created_at) AND region IN ($region) AND status = 'fulfilled' GROUP BY 1 ORDER BY 2 DESC"
+        }
+      ]
+    }
+  ]
+}

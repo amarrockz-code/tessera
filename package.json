@@ -8,9 +8,9 @@
   },
   "scripts": {
     "build": "pnpm -r build",
-    "typecheck": "pnpm -r typecheck",
+    "typecheck": "pnpm -r typecheck && tsc -p tests",
     "test": "vitest run",
-    "size": "size-limit",
+    "size": "size-limit && node scripts/bundle-budget.mjs",
     "changeset": "changeset",
     "check": "pnpm build && pnpm typecheck && pnpm test && pnpm size",
     "demo": "pnpm build && node apps/demo/server.mjs"
@@ -19,6 +19,11 @@
     "@changesets/cli": "^3.0.3",
     "@size-limit/preset-small-lib": "^14.3.0",
     "@types/node": "^26.6.11",
+    "@types/pg": "^8.23.1",
+    "ioredis": "^5.11.1",
+    "mysql2": "^3.24.6",
+    "pg": "^8.23.1",
+    "playwright-core": "1.60.0",
     "size-limit": "^14.3.0",
     "tsup": "^9.0.0",
     "typescript": "^6.0.3",

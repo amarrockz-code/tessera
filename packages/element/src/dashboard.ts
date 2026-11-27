@@ -10,6 +10,9 @@ interface DashboardResponse {
 }
 
 const TIME_PRESETS: Array<[string, string]> = [
+  ['now-15m', 'Last 15 minutes'],
+  ['now-1h', 'Last hour'],
+  ['now-6h', 'Last 6 hours'],
   ['now-24h', 'Last 24 hours'],
   ['now-7d', 'Last 7 days'],
   ['now-30d', 'Last 30 days'],
