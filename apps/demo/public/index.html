@@ -1,0 +1,126 @@
+<!doctype html>
+<html lang="en" data-theme="light">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Tessera demo</title>
+  <style>
+    /* The host owns the theme: Tessera only reads these custom properties. */
+    :root {
+      --tessera-font: "Inter", system-ui, -apple-system, "Segoe UI", sans-serif;
+      --tessera-text: #1d2433;
+      --tessera-text-muted: #5f6b7d;
+      --tessera-border: #dfe3ea;
+      --tessera-grid: #eef1f5;
+      --tessera-panel-bg: #ffffff;
+      --tessera-good: #2f855a;
+      --tessera-warning: #b7791f;
+      --tessera-critical: #c53030;
+      --tessera-palette-1: #3b6fd8;
+      --tessera-palette-2: #d97706;
+      --tessera-palette-3: #0e9f6e;
+      --tessera-palette-4: #db2777;
+      --tessera-palette-5: #7c3aed;
+      --tessera-palette-6: #0891b2;
+      --tessera-palette-7: #65a30d;
+      --tessera-palette-8: #9ca3af;
+      --page-bg: #f5f7fa;
+      --chrome-bg: #ffffff;
+    }
+    /* "Ledger" dark theme: ink and brass, an example of a host theme. */
+    :root[data-theme="dark"] {
+      --tessera-font: "Georgia", "Iowan Old Style", serif;
+      --tessera-text: #ece4d3;
+      --tessera-text-muted: #a89f8c;
+      --tessera-border: #3a3428;
+      --tessera-grid: #2a2620;
+      --tessera-panel-bg: #1b1915;
+      --tessera-good: #8fbf7f;
+      --tessera-critical: #e07a6a;
+      --tessera-palette-1: #c9a45c;
+      --tessera-palette-2: #b5654a;
+      --tessera-palette-3: #7fa38a;
+      --tessera-palette-4: #a77fa3;
+      --tessera-palette-5: #6f8fb5;
+      --tessera-palette-6: #d1b98b;
+      --tessera-palette-7: #8a9a5b;
+      --tessera-palette-8: #77705f;
+      --page-bg: #12110e;
+      --chrome-bg: #1b1915;
+    }
+    * { box-sizing: border-box; }
+    body { margin: 0; background: var(--page-bg); color: var(--tessera-text); font-family: var(--tessera-font); }
+    .top {
+      display: flex; align-items: center; gap: 16px; padding: 12px 24px;
+      background: var(--chrome-bg); border-bottom: 1px solid var(--tessera-border);
+    }
+    .brand { font-weight: 700; letter-spacing: 0.02em; }
+    .brand small { font-weight: 400; color: var(--tessera-text-muted); margin-left: 6px; }
+    .spacer { flex: 1; }
+    .seg { display: inline-flex; border: 1px solid var(--tessera-border); border-radius: 8px; overflow: hidden; }
+    .seg button {
+      font: inherit; font-size: 13px; padding: 5px 12px; border: 0; cursor: pointer;
+      background: transparent; color: var(--tessera-text-muted);
+    }
+    .seg button[aria-pressed="true"] { background: var(--tessera-palette-1); color: var(--chrome-bg); }
+    #dash { font: inherit; font-size: 13px; padding: 4px 8px; border-radius: 8px; border: 1px solid var(--tessera-border); background: var(--chrome-bg); color: var(--tessera-text); }
+    .label { font-size: 12px; color: var(--tessera-text-muted); }
+    main { padding: 20px 24px 40px; max-width: 1400px; margin: 0 auto; }
+    .hint { font-size: 12px; color: var(--tessera-text-muted); margin: 0 0 16px; }
+  </style>
+</head>
+<body>
+  <div class="top">
+    <span class="brand">Example admin<small>Tessera demo host</small></span>
+    <span class="spacer"></span>
+    <span class="label">Dashboard</span>
+    <select id="dash"></select>
+    <span class="label">View as</span>
+    <span class="seg" id="roles">
+      <button data-role="superadmin">Superadmin</button>
+      <button data-role="viewer">Viewer</button>
+      <button data-role="guest">Not on list</button>
+    </span>
+    <span class="label">Theme</span>
+    <span class="seg" id="themes">
+      <button data-theme="light">Light</button>
+      <button data-theme="dark">Ledger dark</button>
+    </span>
+  </div>
+  <main>
+    <p class="hint" id="hint"></p>
+    <tessera-dashboard api="/tessera"></tessera-dashboard>
+  </main>
+  <script type="module" src="/assets/tessera.js"></script>
+  <script>
+    const hints = {
+      superadmin: 'Superadmin: an editor, so the server returns query text and shows real database errors.',
+      viewer: 'Viewer: on the access list. The server strips query text and datasource ids; panels send only uid, panel id and variables.',
+      guest: 'Not on the access list: the server answers 403.',
+    };
+    const role = /(?:^|;\s*)demo_role=(\w+)/.exec(document.cookie)?.[1] ?? 'superadmin';
+    document.getElementById('hint').textContent = hints[role];
+    for (const b of document.querySelectorAll('#roles button')) {
+      b.setAttribute('aria-pressed', String(b.dataset.role === role));
+      b.onclick = () => { document.cookie = `demo_role=${b.dataset.role}; path=/; SameSite=Lax`; location.reload(); };
+    }
+    // Dashboards this user may see, from the handler; ?d=<uid> picks one.
+    const board = document.querySelector('tessera-dashboard');
+    const pick = document.getElementById('dash');
+    const wanted = new URLSearchParams(location.search).get('d') ?? localStorage.getItem('demo_dash') ?? 'example-overview';
+    fetch('/tessera/dashboards').then((r) => r.json()).then(({ dashboards = [] }) => {
+      for (const d of dashboards) pick.add(new Option(d.title, d.uid, false, d.uid === wanted));
+      board.uid = dashboards.some((d) => d.uid === wanted) ? wanted : (dashboards[0]?.uid ?? 'example-overview');
+      pick.value = board.uid;
+    });
+    pick.onchange = () => { board.uid = pick.value; localStorage.setItem('demo_dash', pick.value); };
+    const setTheme = (t) => {
+      document.documentElement.dataset.theme = t;
+      localStorage.setItem('demo_theme', t);
+      for (const b of document.querySelectorAll('#themes button')) b.setAttribute('aria-pressed', String(b.dataset.theme === t));
+    };
+    setTheme(new URLSearchParams(location.search).get('theme') ?? localStorage.getItem('demo_theme') ?? 'light');
+    for (const b of document.querySelectorAll('#themes button')) b.onclick = () => setTheme(b.dataset.theme);
+  </script>
+</body>
+</html>
