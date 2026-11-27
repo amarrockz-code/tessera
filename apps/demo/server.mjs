@@ -1,0 +1,96 @@
+// Local demo host. Run from the repo root: pnpm demo
+// Mounts the Tessera handler at /tessera, serves the page and the bundled element.
+import http from 'node:http';
+import { readFile, readdir } from 'node:fs/promises';
+import { existsSync } from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { createTessera, memoryStore, nodeHandler } from '@tessera/server';
+import postgres from '@tessera/datasource-postgres';
+import redis from '@tessera/datasource-redis';
+
+const here = path.dirname(fileURLToPath(import.meta.url));
+const envFile = path.join(here, '../../.env');
+if (existsSync(envFile)) process.loadEnvFile(envFile);
+if (!process.env.DEMO_PG_URL) throw new Error('Set DEMO_PG_URL in tessera/.env (a Postgres URL for myrooots_dev)');
+
+const PORT = Number(process.env.PORT ?? 3100); // tessera port block 3100-3109
+const pg = new URL(process.env.DEMO_PG_URL);
+
+const dashboards = await Promise.all(
+  (await readdir(path.join(here, 'dashboards')))
+    .filter((f) => f.endsWith('.json'))
+    .map(async (f) => JSON.parse(await readFile(path.join(here, 'dashboards', f), 'utf8'))),
+);
+
+// Demo login: the page's "View as" switch sets this cookie. A real host uses its own session.
+const ROLES = { superadmin: ['superadmin'], viewer: ['viewer'], guest: ['guest'] };
+const roleFrom = (req) => /(?:^|;\s*)demo_role=(\w+)/.exec(req.headers.get('cookie') ?? '')?.[1] ?? 'superadmin';
+
+const tessera = createTessera({
+  basePath: '/tessera',
+  store: memoryStore(dashboards),
+  datasources: {
+    myrooots: {
+      plugin: postgres,
+      config: {
+        host: pg.hostname,
+        port: Number(pg.port || 5432),
+        database: pg.pathname.slice(1),
+        user: decodeURIComponent(pg.username),
+        password: decodeURIComponent(pg.password),
+        rowLimit: 5_000,
+        statementTimeoutMs: 5_000,
+      },
+    },
+    // WA-faq's BullMQ queues. Reads only keys under bull: through the read-command allowlist.
+    ...(process.env.DEMO_REDIS_URL && {
+      wafaq: { plugin: redis, config: { url: process.env.DEMO_REDIS_URL, keyPrefix: 'bull:' } },
+    }),
+  },
+  currentUser: (req) => {
+    const role = roleFrom(req);
+    return { id: `demo-${role}`, roles: ROLES[role] ?? ['guest'] };
+  },
+  onQuery: (e) => console.log(`[audit] ${e.userId} ${e.dashboardUid}#${e.panelId}${e.refId} ${e.durationMs}ms ${e.cached ? 'cached' : `${e.rows} rows`}${e.error ? ` error: ${e.error}` : ''}`),
+  permissions: {
+    'dashboard.view': ['*'],
+    'dashboard.edit': ['superadmin'],
+    'query.adhoc': ['superadmin'],
+    'datasource.manage': ['superadmin'],
+  },
+});
+
+const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.json': 'application/json' };
+const publicDir = path.join(here, 'public');
+// The element's standalone browser build, served at /assets/.
+const assetsDir = path.dirname(fileURLToPath(import.meta.resolve('@tessera/element/browser/tessera.js')));
+
+const tesseraNode = nodeHandler(tessera);
+
+const server = http.createServer(async (req, res) => {
+  try {
+    const url = new URL(req.url, 'http://localhost');
+    if (url.pathname.startsWith('/tessera/')) {
+      await tesseraNode(req, res);
+      return;
+    }
+    const [root, rel] = url.pathname.startsWith('/assets/')
+      ? [assetsDir, url.pathname.slice('/assets/'.length)]
+      : [publicDir, url.pathname === '/' ? 'index.html' : url.pathname.slice(1)];
+    const file = path.normalize(path.join(root, rel));
+    if (!file.startsWith(root + path.sep) || !existsSync(file)) {
+      res.writeHead(404).end('Not found');
+      return;
+    }
+    res.writeHead(200, { 'content-type': TYPES[path.extname(file)] ?? 'application/octet-stream', 'cache-control': 'no-cache' });
+    res.end(await readFile(file));
+  } catch (err) {
+    console.error(err);
+    if (!res.headersSent) res.writeHead(500);
+    res.end('Server error');
+  }
+});
+
+server.listen(PORT, () => console.log(`Tessera demo on http://localhost:${PORT}`));
+for (const sig of ['SIGINT', 'SIGTERM']) process.on(sig, async () => { await tessera.dispose(); process.exit(0); });

@@ -1,0 +1,15 @@
+{
+  "name": "@tessera/demo",
+  "private": true,
+  "type": "module",
+  "description": "Local demo host: mounts the Tessera handler and shows dashboards over myrooots (Postgres) and WA-faq queue (Redis) data, read-only.",
+  "scripts": {
+    "start": "node server.mjs"
+  },
+  "dependencies": {
+    "@tessera/datasource-postgres": "workspace:*",
+    "@tessera/element": "workspace:*",
+    "@tessera/server": "workspace:*",
+    "@tessera/datasource-redis": "workspace:*"
+  }
+}

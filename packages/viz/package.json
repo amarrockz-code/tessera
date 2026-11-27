@@ -1,0 +1,26 @@
+{
+  "name": "@tessera/viz",
+  "version": "0.0.0",
+  "description": "Tessera panel renderers on ECharts. Each panel type is its own lazy chunk.",
+  "type": "module",
+  "module": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    }
+  },
+  "files": [
+    "dist"
+  ],
+  "sideEffects": false,
+  "scripts": {
+    "build": "tsup src/index.ts --format esm --dts --clean --splitting --target es2019",
+    "typecheck": "tsc -p tsconfig.json"
+  },
+  "dependencies": {
+    "@tessera/core": "workspace:*",
+    "echarts": "^6.1.0"
+  }
+}

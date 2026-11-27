@@ -1,0 +1,28 @@
+{
+  "name": "@tessera/element",
+  "version": "0.0.0",
+  "description": "<tessera-dashboard> and <tessera-panel> custom elements (Lit).",
+  "type": "module",
+  "module": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    },
+    "./browser/*": "./dist/browser/*"
+  },
+  "files": [
+    "dist"
+  ],
+  "sideEffects": true,
+  "scripts": {
+    "build": "tsup",
+    "typecheck": "tsc -p tsconfig.json"
+  },
+  "dependencies": {
+    "@tessera/core": "workspace:*",
+    "@tessera/viz": "workspace:*",
+    "lit": "^3.3.3"
+  }
+}

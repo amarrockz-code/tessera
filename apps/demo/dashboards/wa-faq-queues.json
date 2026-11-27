@@ -1,0 +1,44 @@
+{
+  "uid": "wa-faq-queues",
+  "title": "WA-faq · Job queues (Redis)",
+  "schemaVersion": 1,
+  "time": { "from": "now-1y", "to": "now" },
+  "access": { "viewers": [{ "role": "viewer" }] },
+  "variables": [
+    {
+      "name": "queue", "label": "Queues", "type": "custom", "multi": true,
+      "options": ["trust", "behavioral", "embedding", "outbound-messages"]
+    },
+    {
+      "name": "focus", "label": "Event log of", "type": "custom",
+      "options": ["behavioral", "trust", "embedding", "outbound-messages"], "default": "behavioral"
+    }
+  ],
+  "panels": [
+    {
+      "id": 1, "type": "bar", "title": "Events kept per queue (XLEN)", "datasource": "wafaq",
+      "gridPos": { "x": 0, "y": 0, "w": 12, "h": 5 }, "options": { "horizontal": true },
+      "targets": [{ "refId": "A", "mode": "keys", "command": "XLEN", "key": "bull:$queue:events" }]
+    },
+    {
+      "id": 2, "type": "bar", "title": "Jobs ever created per queue (id counter)", "datasource": "wafaq",
+      "gridPos": { "x": 12, "y": 0, "w": 12, "h": 5 }, "options": { "horizontal": true, "colors": ["palette-2"] },
+      "targets": [{ "refId": "A", "mode": "keys", "command": "GET", "key": "bull:$queue:id" }]
+    },
+    {
+      "id": 3, "type": "table", "title": "Event log in the time range (XRANGE)", "datasource": "wafaq",
+      "gridPos": { "x": 0, "y": 5, "w": 16, "h": 8 },
+      "targets": [{ "refId": "A", "mode": "command", "command": "XRANGE", "key": "bull:$focus:events" }]
+    },
+    {
+      "id": 4, "type": "table", "title": "Queue settings (HGETALL meta)", "datasource": "wafaq",
+      "gridPos": { "x": 16, "y": 5, "w": 8, "h": 4 },
+      "targets": [{ "refId": "A", "mode": "command", "command": "HGETALL", "key": "bull:$focus:meta" }]
+    },
+    {
+      "id": 5, "type": "table", "title": "All BullMQ keys (SCAN bull:*)", "datasource": "wafaq",
+      "gridPos": { "x": 16, "y": 9, "w": 8, "h": 4 },
+      "targets": [{ "refId": "A", "mode": "scan", "pattern": "bull:*" }]
+    }
+  ]
+}
