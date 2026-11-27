@@ -2,7 +2,7 @@
   "name": "@tessera/demo",
   "private": true,
   "type": "module",
-  "description": "Local demo host: mounts the Tessera handler and shows dashboards over pilot host app (Postgres) and job queue (Redis) data, read-only.",
+  "description": "Local demo host: mounts the Tessera handler and shows dashboards over pilot host app (Postgres) job queue (Redis), a seeded MySQL shop and the local Prometheus, read-only.",
   "scripts": {
     "start": "node server.mjs"
   },
@@ -10,6 +10,8 @@
     "@tessera/datasource-postgres": "workspace:*",
     "@tessera/element": "workspace:*",
     "@tessera/server": "workspace:*",
-    "@tessera/datasource-redis": "workspace:*"
+    "@tessera/datasource-redis": "workspace:*",
+    "@tessera/datasource-mysql": "workspace:*",
+    "@tessera/datasource-prometheus": "workspace:*"
   }
 }

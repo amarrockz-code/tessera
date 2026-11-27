@@ -71,7 +71,8 @@ export function nodeHandler(tessera: Handler, options: NodeHandlerOptions = {}) 
     }
     const origin = options.publicOrigin ?? `http://${req.headers.host ?? 'localhost'}`;
     const out = await tessera.handle(
-      new Request(new URL(req.url ?? '/', origin), { method: req.method, headers, body, signal: ac.signal }),
+      // A plain Uint8Array is a valid body under both Node's and the DOM's fetch types.
+      new Request(new URL(req.url ?? '/', origin), { method: req.method, headers, body: body && new Uint8Array(body), signal: ac.signal }),
     );
     res.writeHead(out.status, Object.fromEntries(out.headers));
     res.end(Buffer.from(await out.arrayBuffer()));

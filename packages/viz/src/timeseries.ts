@@ -11,17 +11,19 @@ export const render: RendererFactory = (el, panel, frames, theme) =>
     (fs, t) => {
       const opts = panel.options ?? {};
       const colors = (opts.colors as string[] | undefined) ?? [];
+      // One colour index across all frames: Prometheus returns a frame per series.
+      let index = 0;
       const series = fs.flatMap((frame) => {
         const time = firstOfType(frame, 'time');
         if (!time) return [];
-        return numberFields(frame).map((f, i) => ({
+        return numberFields(frame).map((f) => ({
           name: f.name,
           type: 'line',
           showSymbol: false,
           smooth: opts.smooth === true,
           areaStyle: opts.area === true ? { opacity: 0.15 } : undefined,
           lineStyle: { width: 2 },
-          itemStyle: { color: tokenColor(t, colors[i], i) },
+          itemStyle: { color: tokenColor(t, colors[index], index++) },
           data: time.values.map((x, row) => [x, f.values[row]]),
         }));
       });

@@ -8,6 +8,8 @@ import { fileURLToPath } from 'node:url';
 import { createTessera, memoryStore, nodeHandler } from '@tessera/server';
 import postgres from '@tessera/datasource-postgres';
 import redis from '@tessera/datasource-redis';
+import mysql from '@tessera/datasource-mysql';
+import prometheus from '@tessera/datasource-prometheus';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const envFile = path.join(here, '../../.env');
@@ -16,6 +18,18 @@ if (!process.env.DEMO_PG_URL) throw new Error('Set DEMO_PG_URL in tessera/.env (
 
 const PORT = Number(process.env.PORT ?? 3100); // tessera port block 3100-3109
 const pg = new URL(process.env.DEMO_PG_URL);
+
+function mysqlConfig(u) {
+  return {
+    host: u.hostname,
+    port: Number(u.port || 3306),
+    database: u.pathname.slice(1),
+    user: decodeURIComponent(u.username),
+    password: decodeURIComponent(u.password),
+    rowLimit: 5_000,
+    statementTimeoutMs: 5_000,
+  };
+}
 
 const dashboards = await Promise.all(
   (await readdir(path.join(here, 'dashboards')))
@@ -47,6 +61,10 @@ const tessera = createTessera({
     ...(process.env.DEMO_REDIS_URL && {
       queues: { plugin: redis, config: { url: process.env.DEMO_REDIS_URL, keyPrefix: 'bull:' } },
     }),
+    // Seeded orders in the local MySQL (tessera_demo), through a SELECT-only user.
+    ...(process.env.DEMO_MYSQL_URL && { shop: { plugin: mysql, config: mysqlConfig(new URL(process.env.DEMO_MYSQL_URL)) } }),
+    // The local Prometheus, scraping itself.
+    ...(process.env.DEMO_PROM_URL && { prom: { plugin: prometheus, config: { url: process.env.DEMO_PROM_URL, minStepMs: 5_000 } } }),
   },
   currentUser: (req) => {
     const role = roleFrom(req);

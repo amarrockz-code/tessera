@@ -3,7 +3,7 @@ import type { RendererFactory } from './types.js';
 export * from './theme.js';
 export type * from './types.js';
 
-export const PANEL_TYPES = ['timeseries', 'bar', 'pie', 'stat', 'table'] as const;
+export const PANEL_TYPES = ['timeseries', 'bar', 'pie', 'stat', 'table', 'gauge', 'heatmap'] as const;
 export type PanelType = (typeof PANEL_TYPES)[number];
 
 /** Loads a panel type's renderer on first use; each type is a separate chunk. */
@@ -19,6 +19,10 @@ export async function loadRenderer(type: string): Promise<RendererFactory> {
       return (await import('./stat.js')).render;
     case 'table':
       return (await import('./table.js')).render;
+    case 'gauge':
+      return (await import('./gauge.js')).render;
+    case 'heatmap':
+      return (await import('./heatmap.js')).render;
     default:
       throw new Error(`Unknown panel type "${type}"`);
   }

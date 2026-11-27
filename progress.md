@@ -10,28 +10,32 @@
 - [x] server: datasource plugin contract, SafeQueryError, SQL templating for Postgres and MySQL {priority: high, status: done}
 - [x] datasource-postgres: read-only transaction, timeout, row cap, cancel, read-only role check {priority: high, status: done}
 - [x] Live Postgres tests pass (tessera_test DB, dev role; .env holds the URLs) {priority: high, status: done}
-- [ ] Create a real read-only Postgres role for Tessera (needs a Postgres admin login) {priority: medium, status: pending}
+- [ ] Create a real read-only Postgres role for Tessera (the user creates it on the production server) {priority: medium, status: pending}
 - [x] server: Fetch-API handler with permission map, access lists, viewer stripping, /query, Origin check, per-user rate limit, error redaction {priority: high, status: done}
-- [ ] server: dashboard CRUD, versions, /query/adhoc, datasource CRUD {priority: medium, status: pending}
 - [x] server: handler tests (403s, stripping, redaction, rate limit, Origin, cache isolation, cancellation) {priority: high, status: done}
-- [ ] server: Postgres store + `tessera migrate`, secret encryption with key ids {priority: high, status: pending}
 - [x] server: query cache + in-flight merge keyed by resolved vars and scope; audit (`onQuery`) {priority: high, status: done}
 - [x] server: adapters: `nextRoute` (Next.js App Router) and `nodeHandler` (node:http, Express, NestJS; body cap, publicOrigin) {priority: high, status: done}
 - [x] datasource-redis: read command allowlist, key-prefix scope ($__scope), SCAN/row caps, ACL write check, live tests on db 15 {priority: high, status: done}
-- [ ] Create a read-only Redis ACL user for Tessera (local Redis has only the all-rights default user) {priority: medium, status: pending}
+- [ ] Create a read-only Redis ACL user for Tessera (the user creates it on the production server; recipe in README) {priority: medium, status: pending}
 - [x] apps/demo: second dashboard over BullMQ-style job queues (Redis), dashboard picker {priority: medium, status: done}
-- [ ] datasource-mysql: read-only transaction, MAX_EXECUTION_TIME, row cap {priority: medium, status: pending}
-- [ ] datasource-prometheus: query_range client, max range/min step, label escaping {priority: medium, status: pending}
+- [x] datasource-mysql: read-only session (DDL-proof), max_execution_time + backstop, row cap, KILL QUERY on abort, SELECT-only grant check, live tests {priority: medium, status: done}
+- [x] datasource-prometheus: range/instant/labelValues, context-aware escaping, max range/min step/max series, gap nulls, live tests {priority: medium, status: done}
 - [x] viz: time series, bar, pie, stat, table; one lazy chunk each; theme from CSS variables {priority: high, status: done}
-- [ ] viz: gauge and heatmap panels {priority: low, status: pending}
-- [ ] Bundle budget: line+bar first load is ~200 KB gz vs 150 KB target (ECharts core + tooltip/axisPointer/legend ~167 KB) {priority: medium, status: pending}
+- [x] viz: gauge (SVG, no ECharts) and heatmap (long or per-series layout) panels; time series colours across frames {priority: low, status: done}
+- [x] Bundle budgets enforced in `pnpm size` (scripts/bundle-budget.mjs): element 12 KB, no-ECharts panels 15 KB, line+bar 204 KB gz {priority: medium, status: done}
+- [ ] Decide on the 150 KB line+bar target: ECharts' shared core alone is ~165 KB gz, so meeting it means a lighter chart library for time series and bar (deferring tooltip/legend only reaches ~180 KB) {priority: medium, status: pending}
 - [x] element: tessera-dashboard / tessera-panel (24-col grid, lazy panels, variables, time picker, re-theme without refetch) {priority: high, status: done}
 - [x] apps/demo: local host on :3100 over the demo database (`pnpm demo`) {priority: high, status: done}
-- [ ] react: wrapper for React 18/19 {priority: medium, status: pending}
+- [x] react: `<TesseraDashboard>` for React 18/19, server-render safe ("use client", lazy element import) {priority: medium, status: done}
 - [x] pilot host app admin: Dashboards tab (site traffic, family overview) via `nodeHandler`, loaded from TESSERA_DIR at runtime so CI/prod deploys are unaffected; admin theme mapped onto --tessera-* {priority: high, status: done}
-- [ ] pilot host app admin in production: needs a real package source (registry or vendored build) instead of TESSERA_DIR, and TESSERA_PUBLIC_ORIGIN behind nginx {priority: medium, status: pending}
+- [ ] pilot host app admin in production: needs a real package source (registry or vendored build) instead of TESSERA_DIR, and TESSERA_PUBLIC_ORIGIN behind nginx; blocked on the registry choice (Phase 0) {priority: medium, status: pending}
 - [x] element: multi-value variables as a checkbox dropdown (applies on close, search over 8 options); grid reflows below 767px of its own width (container query); compact pie legend {priority: high, status: done}
-- [ ] element: DOM tests (dropdown, reflow) with a browser test runner {priority: medium, status: pending}
+- [x] element: browser tests in Chromium via playwright-core (dropdown, search, apply-once, reflow by own width) {priority: medium, status: done}
 - [x] element: standalone browser build (`@tessera/element/browser/tessera.js`) for hosts with no build step {priority: high, status: done}
 - [x] SQL: `$__timeFrom` / `$__timeTo` macros (typed bound timestamps) for gap-filled time series {priority: medium, status: done}
-- [ ] Security test suite: handler, SQL and Redis tests cover most of it; still to add a cross-tenant end-to-end test over live Postgres with $__scope {priority: high, status: pending}
+- [x] Security: cross-tenant end-to-end test through the real handler on live Postgres, MySQL, Redis and Prometheus (scope from user only, cache/in-flight isolation, injection as data, unscoped users refused) {priority: high, status: done}
+- [x] apps/demo: MySQL shop and Prometheus self-monitoring dashboards; local MySQL on :3106 and Prometheus on :3107 (user-space installs under ~/.local/opt) {priority: medium, status: done}
+
+## Phase 2: editor
+- [ ] server: dashboard CRUD, versions, /query/adhoc, datasource CRUD {priority: medium, status: pending}
+- [ ] server: Postgres store + `tessera migrate`, secret encryption with key ids {priority: high, status: pending}

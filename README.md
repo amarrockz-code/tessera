@@ -6,14 +6,17 @@ Embeddable dashboard SDK: a Web Component plus a server-side query router that h
 
 | Package | Status | Contents |
 | --- | --- | --- |
-| `@tessera/core` | Phase 1, in progress | Dashboard model + schema migrations, time ranges and intervals, variable validation, data frames. No DOM. |
-| `@tessera/server` | Phase 1, in progress | `createTessera` Fetch-API handler (permissions, access lists, `/query`), plugin contract, safe SQL templating. |
-| `@tessera/viz` | Phase 1, in progress | ECharts panels: time series, bar, pie, stat, table. One lazy chunk per type. |
-| `@tessera/element` | Phase 1, in progress | `<tessera-dashboard>` and `<tessera-panel>` (Lit). |
-| `@tessera/datasource-postgres` | Phase 1, in progress | Postgres plugin: read-only transaction, statement timeout, row cap, cancel on abort, read-only role check. |
-| `@tessera/datasource-redis` | Phase 1, in progress | Redis plugin: read-command allowlist, key-prefix scope, capped scans and rows, ACL write check. |
+| `@tessera/core` | Phase 1 | Dashboard model + schema migrations, time ranges and intervals, variable validation, data frames. No DOM. |
+| `@tessera/server` | Phase 1 | `createTessera` Fetch-API handler (permissions, access lists, `/query`), plugin contract, safe SQL templating. |
+| `@tessera/viz` | Phase 1 | Panels: time series, bar, pie, heatmap (ECharts); stat, gauge, table (plain DOM/SVG, no ECharts). One lazy chunk per type. |
+| `@tessera/element` | Phase 1 | `<tessera-dashboard>` and `<tessera-panel>` (Lit). |
+| `@tessera/react` | Phase 1 | `<TesseraDashboard>` for React 18 and 19; renders on the server, upgrades in the browser. |
+| `@tessera/datasource-postgres` | Phase 1 | Postgres plugin: read-only transaction, statement timeout, row cap, cancel on abort, read-only role check. |
+| `@tessera/datasource-mysql` | Phase 1 | MySQL 8 plugin: read-only session, `max_execution_time`, row cap, `KILL QUERY` on abort, SELECT-only grant check. |
+| `@tessera/datasource-redis` | Phase 1 | Redis plugin: read-command allowlist, key-prefix scope, capped scans and rows, ACL write check. |
+| `@tessera/datasource-prometheus` | Phase 1 | Prometheus plugin: range/instant/label-values queries, escaped variables, range, step and series limits. |
 
-Packages for react, editor and the MySQL and Prometheus datasources are added when their work starts (see `progress.md`).
+The editor (dashboard CRUD, ad-hoc queries, datasource management) and the Postgres store are Phase 2 (see `progress.md`).
 
 ## Demo
 
@@ -21,15 +24,27 @@ Packages for react, editor and the MySQL and Prometheus datasources are added wh
 pnpm demo        # builds, then serves http://localhost:3100
 ```
 
-`apps/demo` mounts the handler at `/tessera` with `nodeHandler` and shows two dashboards: sample family data (`DEMO_PG_URL`, read-only transactions) and BullMQ-style job queues (`DEMO_REDIS_URL`, optional, keys under `bull:` only). Each query is logged as an `[audit]` line. The top bar switches the demo user (superadmin, viewer, not on the access list) and the host theme; `?theme=dark` also works.
+`apps/demo` mounts the handler at `/tessera` with `nodeHandler` and shows a dashboard per datasource: sample family data (`DEMO_PG_URL`, read-only transactions), BullMQ-style job queues (`DEMO_REDIS_URL`, keys under `bull:` only), seeded shop orders in MySQL (`DEMO_MYSQL_URL`) and Prometheus monitoring itself (`DEMO_PROM_URL`). All but Postgres are optional. Each query is logged as an `[audit]` line. The top bar switches the demo user (superadmin, viewer, not on the access list) and the host theme; `?theme=dark` also works.
 
 ## Develop
 
 ```sh
 pnpm install
-pnpm test        # unit tests; live Postgres tests run only when TESSERA_TEST_PG_URL is set
-pnpm check       # build + typecheck + test + size budget
+pnpm test        # unit tests; live tests run for each service whose URL is set (below)
+pnpm check       # build + typecheck + test + size budgets
+set -a; . ./.env; set +a; pnpm check   # with the local services in .env
 ```
+
+| Variable | Live tests |
+| --- | --- |
+| `TESSERA_TEST_PG_URL` | Postgres datasource, cross-tenant |
+| `TESSERA_TEST_MYSQL_URL`, `TESSERA_TEST_MYSQL_RW_URL` | MySQL datasource (SELECT-only user, plus a writer to seed), cross-tenant |
+| `TESSERA_TEST_REDIS_URL` | Redis datasource (flushes that db) and cross-tenant (flushes db 14) |
+| `TESSERA_TEST_PROM_URL` | Prometheus datasource and cross-tenant; expects Prometheus to scrape itself as job `prometheus` |
+
+`tests/cross-tenant.test.ts` sends requests through the real handler to each live datasource and checks that a tenant (`$__scope`, set from the logged-in user) only ever sees its own rows. `tests/element.browser.test.ts` drives `<tessera-dashboard>` in Chromium (`npx playwright-core install chromium` once) to check the variable dropdown and the narrow-width reflow; it needs `pnpm build` first and is skipped otherwise.
+
+`pnpm size` also checks first-load budgets for the browser build (`scripts/bundle-budget.mjs`): about 12 KB gz for the element, 15 KB with stat/gauge/table panels, and about 195 KB once a chart panel loads ECharts.
 
 Live Postgres tests need a read-only role, for example:
 
@@ -44,6 +59,43 @@ TESSERA_TEST_PG_URL=postgres://tessera_ro:change-me@localhost:5432/tessera_test 
 ```
 
 Live Redis tests run when `TESSERA_TEST_REDIS_URL` is set (e.g. `redis://localhost:6379/15`). They flush that database, so point it at an unused one.
+
+## MySQL datasource
+
+Same SQL templating as Postgres (`?` placeholders are rejected; values are bound through server-side prepared statements). Every connection is read-only for its whole session, not just per transaction: MySQL commits DDL implicitly, so a read-only transaction alone would let `CREATE TABLE` through. Only `SELECT`, `WITH`, `SHOW`, `DESCRIBE` and `EXPLAIN` statements run. Give it a user with SELECT only; `testConnection` fails on anything more, including `EXECUTE` (definer-rights procedures) and granted roles (whose rights `SHOW GRANTS` doesn't list):
+
+```sql
+CREATE USER 'tessera'@'%' IDENTIFIED BY 'change-me';
+GRANT SELECT ON app.* TO 'tessera'@'%';
+```
+
+## Prometheus datasource
+
+Queries: `{ expr, legendFormat?, instant? }` (a range query over the dashboard time range, or one sample at its end), or `{ labelValues: 'job', match? }` for variable options. PromQL has no bound parameters, so variables are escaped for where they appear:
+
+| Template | Becomes |
+| --- | --- |
+| `{job="$job"}` | the value escaped as a string; several values need `=~` |
+| `{job=~"$job"}` | each value regex-escaped, several joined as `(a\|b)`; none matches nothing |
+| `{tenant="$__scope"}` | the host-set scope; `$__scope` is allowed only inside quotes |
+| `$metric` (identifier variable), `topk($n, ...)` | outside quotes only metric/label names and single numbers |
+| `$__interval`, `$__rate_interval`, `$__range` (`_ms`) | durations computed on the server |
+
+The step is at least the panel interval and `minStepMs` (default 15 s), steps without samples become gaps, and ranges over `maxRangeMs` (31 days) or results over `maxSeries` (500) fail. Prometheus errors quote the query, so only editors see them. Series are named by `legendFormat` (`{{job}}`) or their labels, never the query.
+
+## Panels
+
+`stat` and `gauge` show the last value of the first number field (`gauge` options: `min`, `max`, `unit`, `decimals`, `thresholds: [{ value, color }]`). `heatmap` takes either one frame with an x column (time or text), a y column (text) and a value, such as hour by weekday, or a frame per series over time, such as Prometheus histogram buckets (numeric rows sort as numbers, bottom-up).
+
+## React
+
+```tsx
+import { TesseraDashboard } from '@tessera/react';
+
+<TesseraDashboard api="/api/tessera" uid="overview" timeFrom="now-7d" vars={{ region: ['eu'] }} onTimeChange={(r) => save(r)} />
+```
+
+It is a client component (`"use client"`) that renders the plain `<tessera-dashboard>` tag, so it works in Next.js server rendering, and loads the element in the browser.
 
 ## Mounting the handler
 

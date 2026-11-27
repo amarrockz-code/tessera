@@ -11,8 +11,11 @@ export default defineConfig({
       '@tessera/server': src('server'),
       '@tessera/datasource-postgres': src('datasource-postgres'),
       '@tessera/datasource-redis': src('datasource-redis'),
+      '@tessera/datasource-mysql': src('datasource-mysql'),
+      '@tessera/datasource-prometheus': src('datasource-prometheus'),
       '@tessera/viz': src('viz'),
+      '@tessera/react': src('react'),
     },
   },
-  test: { include: ['packages/*/src/**/*.test.ts'] },
+  test: { include: ['packages/*/src/**/*.test.ts', 'tests/**/*.test.ts'] },
 });

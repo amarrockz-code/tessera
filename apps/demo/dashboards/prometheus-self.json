@@ -1,0 +1,212 @@
+{
+  "uid": "prometheus-self",
+  "title": "Prometheus · Self-monitoring",
+  "schemaVersion": 1,
+  "time": {
+    "from": "now-1h",
+    "to": "now"
+  },
+  "variables": [
+    {
+      "name": "job",
+      "label": "Job",
+      "type": "query",
+      "datasource": "prom",
+      "query": {
+        "refId": "options",
+        "labelValues": "job"
+      },
+      "multi": true
+    }
+  ],
+  "panels": [
+    {
+      "id": 1,
+      "type": "stat",
+      "title": "Targets up",
+      "datasource": "prom",
+      "gridPos": {
+        "x": 0,
+        "y": 0,
+        "w": 6,
+        "h": 3
+      },
+      "options": {
+        "color": "good"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sum(up{job=~\"$job\"})",
+          "instant": true
+        }
+      ]
+    },
+    {
+      "id": 2,
+      "type": "stat",
+      "title": "Series in memory",
+      "datasource": "prom",
+      "gridPos": {
+        "x": 6,
+        "y": 0,
+        "w": 6,
+        "h": 3
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sum(prometheus_tsdb_head_series{job=~\"$job\"})",
+          "instant": true
+        }
+      ]
+    },
+    {
+      "id": 3,
+      "type": "stat",
+      "title": "Samples per second",
+      "datasource": "prom",
+      "gridPos": {
+        "x": 12,
+        "y": 0,
+        "w": 6,
+        "h": 3
+      },
+      "options": {
+        "decimals": 1
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sum(rate(prometheus_tsdb_head_samples_appended_total{job=~\"$job\"}[$__rate_interval]))",
+          "instant": true
+        }
+      ]
+    },
+    {
+      "id": 4,
+      "type": "stat",
+      "title": "Scrape duration",
+      "datasource": "prom",
+      "gridPos": {
+        "x": 18,
+        "y": 0,
+        "w": 6,
+        "h": 3
+      },
+      "options": {
+        "unit": "ms",
+        "decimals": 1
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "1000 * max(scrape_duration_seconds{job=~\"$job\"})",
+          "instant": true
+        }
+      ]
+    },
+    {
+      "id": 5,
+      "type": "gauge",
+      "title": "Resident memory",
+      "datasource": "prom",
+      "gridPos": {
+        "x": 0,
+        "y": 3,
+        "w": 6,
+        "h": 8
+      },
+      "options": {
+        "unit": "MB",
+        "min": 0,
+        "max": 512,
+        "thresholds": [
+          {
+            "value": 0,
+            "color": "good"
+          },
+          {
+            "value": 300,
+            "color": "warning"
+          },
+          {
+            "value": 450,
+            "color": "critical"
+          }
+        ]
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sum(process_resident_memory_bytes{job=~\"$job\"}) / 1e6",
+          "instant": true
+        }
+      ]
+    },
+    {
+      "id": 6,
+      "type": "timeseries",
+      "title": "HTTP requests per second by handler",
+      "datasource": "prom",
+      "gridPos": {
+        "x": 6,
+        "y": 3,
+        "w": 18,
+        "h": 8
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sum by (handler) (rate(prometheus_http_requests_total{job=~\"$job\"}[$__rate_interval])) > 0",
+          "legendFormat": "{{handler}}"
+        }
+      ]
+    },
+    {
+      "id": 7,
+      "type": "heatmap",
+      "title": "HTTP latency buckets (requests per second, cumulative le)",
+      "datasource": "prom",
+      "gridPos": {
+        "x": 0,
+        "y": 11,
+        "w": 16,
+        "h": 8
+      },
+      "options": {
+        "color": "palette-5"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sum by (le) (rate(prometheus_http_request_duration_seconds_bucket{job=~\"$job\"}[$__rate_interval]))",
+          "legendFormat": "{{le}}"
+        }
+      ]
+    },
+    {
+      "id": 8,
+      "type": "bar",
+      "title": "Busiest handlers (total requests)",
+      "datasource": "prom",
+      "gridPos": {
+        "x": 16,
+        "y": 11,
+        "w": 8,
+        "h": 8
+      },
+      "options": {
+        "horizontal": true
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "topk(6, sum by (handler) (prometheus_http_requests_total{job=~\"$job\"}))",
+          "legendFormat": "{{handler}}",
+          "instant": true
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,10 @@
+{
+  "extends": "../tsconfig.base.json",
+  "compilerOptions": {
+    "lib": ["ES2022", "DOM"],
+    "types": ["node"],
+    // Same as the vitest aliases: tests compile against package sources.
+    "paths": { "@tessera/*": ["../packages/*/src/index.ts"] }
+  },
+  "include": ["."]
+}
