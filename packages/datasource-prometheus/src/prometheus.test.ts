@@ -45,16 +45,22 @@ describe('interpolatePromQL', () => {
     expect(() => interpolatePromQL('up{tenant="$__scope"}', tctx(), step)).toThrow(/sets no scope/);
   });
 
-  it('allows identifiers and single numbers outside quotes, nothing else', () => {
+  it('allows identifiers, single numbers and single durations outside quotes, nothing else', () => {
     const vars = {
       metric: { kind: 'identifier', value: 'http_requests_total' } as ResolvedVariable,
       bad: { kind: 'identifier', value: 'up or vector(1)' } as ResolvedVariable,
       n: vals('5'),
       text: vals('up'),
+      window: vals('1h30m'),
+      sneaky: vals('5m] or vector(1) #'),
+      two: vals('5m', '1h'),
     };
     expect(interpolatePromQL('topk($n, sum by (job) ($metric))', tctx(vars), step)).toBe('topk(5, sum by (job) (http_requests_total))');
+    expect(interpolatePromQL('rate(x[$window])', tctx(vars), step)).toBe('rate(x[1h30m])');
     expect(() => interpolatePromQL('$bad', tctx(vars), step)).toThrow(/not a valid metric/);
     expect(() => interpolatePromQL('$text', tctx(vars), step)).toThrow(/inside a label matcher/);
+    expect(() => interpolatePromQL('rate(x[$sneaky])', tctx(vars), step)).toThrow(/inside a label matcher/);
+    expect(() => interpolatePromQL('rate(x[$two])', tctx(vars), step)).toThrow(/inside a label matcher/);
   });
 
   it('rejects unknown names, variables in raw strings, and unterminated strings', () => {

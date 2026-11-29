@@ -217,6 +217,30 @@ Read-only ACL user (`+select` is needed for a database other than 0; without it 
 ACL SETUSER tessera on >change-me ~bull:* +@read +select +ping +client|info +acl|whoami +acl|dryrun
 ```
 
+## Importing Grafana dashboards
+
+`@tesserajs/server` converts Grafana dashboard JSON (an export, or a download from grafana.com) into a Tessera dashboard:
+
+```ts
+import { fromGrafana, mapDatasources } from '@tesserajs/server';
+
+const { dashboard, datasources, warnings } = fromGrafana(grafanaJson);
+// datasources: [{ key: 'DS_PROMETHEUS', type: 'prometheus', label: 'Prometheus' }, ...]
+const ready = mapDatasources(dashboard, { DS_PROMETHEUS: 'prom' }); // your datasource ids
+```
+
+| Grafana | Tessera |
+| --- | --- |
+| Time series and graph, stat and singlestat, gauge, bar gauge, bar chart, pie chart, table, heatmap | The same panel types; bar, pie and table run Prometheus queries as instant queries |
+| Prometheus queries, `legendFormat`, `$__rate_interval`, `$__interval`, `$__range` | Kept as they are |
+| SQL (Postgres, MySQL): `$__timeFilter`, `$__timeGroup`, `$__timeGroupAlias`, `$__time`, `'$var'` | Rewritten: variables become bound parameters, so their quotes go |
+| Variables: query (`label_values`, `query_result` with a label regex, SQL), custom, constant, interval, textbox | query, custom, textbox. Filters on other variables are dropped from variable queries |
+| Units, decimals, min, max, thresholds | Kept where Tessera has the option; `percentunit` queries are scaled to % |
+| Rows | Flattened, one section under the other |
+| Text panels, plugin panels, transformations, overrides, ad hoc filters, panel repeats | Not carried over; each is listed in `warnings` |
+
+The standalone app wraps this in its Import dialog, with templates and grafana.com ids (see [packages/app/README.md](packages/app/README.md#import-and-templates)).
+
 ## Embedding the element
 
 Hosts with a bundler import `@tesserajs/element`. Hosts without one serve the folder

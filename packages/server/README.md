@@ -1,6 +1,6 @@
 # @tesserajs/server
 
-Server side of Tessera: datasource plugin contract and safe SQL interpolation.
+Server side of Tessera: the query router (`createTessera`), datasource plugin contract, safe SQL interpolation, and Grafana dashboard import (`fromGrafana`).
 
 Part of [Tessera](https://github.com/amarrockz-code/tessera), an embeddable dashboard SDK: a server-side query router you mount in your app, plus a `<tessera-dashboard>` web component that renders saved dashboards. See the main README for setup and the security model.
 

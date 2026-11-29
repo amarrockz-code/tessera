@@ -1,0 +1,146 @@
+{
+  "id": "mysql-tables",
+  "title": "MySQL: tables and storage",
+  "description": "Size, rows and engines of the tables in the database the datasource connects to, from information_schema. Needs no privileges beyond SELECT.",
+  "datasources": [
+    {
+      "key": "mysql",
+      "type": "mysql",
+      "label": "MySQL database"
+    }
+  ],
+  "dashboard": {
+    "uid": "mysql-tables",
+    "schemaVersion": 1,
+    "access": {
+      "viewers": [
+        {
+          "role": "viewer"
+        }
+      ]
+    },
+    "title": "MySQL: tables and storage",
+    "time": {
+      "from": "now-1h",
+      "to": "now"
+    },
+    "variables": [],
+    "panels": [
+      {
+        "id": 1,
+        "type": "stat",
+        "title": "Database size",
+        "gridPos": {
+          "x": 0,
+          "y": 0,
+          "w": 8,
+          "h": 4
+        },
+        "datasource": "mysql",
+        "targets": [
+          {
+            "refId": "A",
+            "rawSql": "SELECT ROUND(COALESCE(SUM(data_length + index_length), 0) / 1024 / 1024, 1) AS size FROM information_schema.tables WHERE table_schema = DATABASE()"
+          }
+        ],
+        "options": {
+          "unit": "MB",
+          "decimals": 1
+        }
+      },
+      {
+        "id": 2,
+        "type": "stat",
+        "title": "Tables",
+        "gridPos": {
+          "x": 8,
+          "y": 0,
+          "w": 8,
+          "h": 4
+        },
+        "datasource": "mysql",
+        "targets": [
+          {
+            "refId": "A",
+            "rawSql": "SELECT COUNT(*) AS tables FROM information_schema.tables WHERE table_schema = DATABASE() AND table_type = 'BASE TABLE'"
+          }
+        ]
+      },
+      {
+        "id": 3,
+        "type": "stat",
+        "title": "Rows (estimated)",
+        "gridPos": {
+          "x": 16,
+          "y": 0,
+          "w": 8,
+          "h": 4
+        },
+        "datasource": "mysql",
+        "targets": [
+          {
+            "refId": "A",
+            "rawSql": "SELECT COALESCE(SUM(table_rows), 0) AS row_estimate FROM information_schema.tables WHERE table_schema = DATABASE()"
+          }
+        ]
+      },
+      {
+        "id": 4,
+        "type": "bar",
+        "title": "Largest tables (MB)",
+        "gridPos": {
+          "x": 0,
+          "y": 4,
+          "w": 16,
+          "h": 8
+        },
+        "datasource": "mysql",
+        "targets": [
+          {
+            "refId": "A",
+            "rawSql": "SELECT table_name AS tbl, ROUND((data_length + index_length) / 1024 / 1024, 2) AS mb FROM information_schema.tables WHERE table_schema = DATABASE() AND table_type = 'BASE TABLE' ORDER BY data_length + index_length DESC LIMIT 10"
+          }
+        ],
+        "options": {
+          "horizontal": true
+        }
+      },
+      {
+        "id": 5,
+        "type": "pie",
+        "title": "Storage engines",
+        "gridPos": {
+          "x": 16,
+          "y": 4,
+          "w": 8,
+          "h": 8
+        },
+        "datasource": "mysql",
+        "targets": [
+          {
+            "refId": "A",
+            "rawSql": "SELECT COALESCE(engine, 'view') AS engine, COUNT(*) AS tables FROM information_schema.tables WHERE table_schema = DATABASE() GROUP BY 1 ORDER BY 2 DESC"
+          }
+        ]
+      },
+      {
+        "id": 6,
+        "type": "table",
+        "title": "Tables",
+        "gridPos": {
+          "x": 0,
+          "y": 12,
+          "w": 24,
+          "h": 9
+        },
+        "datasource": "mysql",
+        "targets": [
+          {
+            "refId": "A",
+            "rawSql": "SELECT table_name AS tbl, engine AS storage_engine, table_rows AS row_estimate, ROUND(data_length / 1024 / 1024, 2) AS data_mb, ROUND(index_length / 1024 / 1024, 2) AS index_mb, create_time AS created, update_time AS updated FROM information_schema.tables WHERE table_schema = DATABASE() AND table_type = 'BASE TABLE' ORDER BY data_length + index_length DESC LIMIT 50"
+          }
+        ]
+      }
+    ]
+  }
+}

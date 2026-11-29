@@ -12,6 +12,7 @@ import redis from '@tesserajs/datasource-redis';
 import prometheus from '@tesserajs/datasource-prometheus';
 import { LATEST_APP_MIGRATION, migrateApp } from './migrations.js';
 import { dummyHash, hashPassword, passwordProblem, verifyPassword } from './password.js';
+import { ImportError, listTemplates, prepareImport, type ImportSource } from './importer.js';
 import { libraryStore } from './library.js';
 import { ROLES, userStore, type Role, type User } from './users.js';
 
@@ -30,6 +31,8 @@ export interface AppOptions {
   /** Datasource types that can be added. Default: Postgres, MySQL, Redis, Prometheus. */
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   plugins?: Array<DatasourcePlugin<any, any>>;
+  /** For downloads from grafana.com; tests pass a stub. Default: the global fetch. */
+  fetch?: typeof fetch;
   log?(line: string): void;
 }
 
@@ -303,6 +306,32 @@ export async function createApp(options: AppOptions): Promise<TesseraApp> {
     if ((m = match('POST', `/recent/${UID}`))) {
       if (!(await library.viewed(me.id, m[1]!))) throw new HttpError(404, 'Dashboard not found');
       return json({ ok: true });
+    }
+
+    // Import: templates, Tessera and Grafana files, grafana.com ids. The result is saved by the
+    // browser through Tessera's API, so its checks (datasources, permissions) still apply.
+    if (key === 'GET /templates') {
+      need('editor', 'admin');
+      return json({ templates: listTemplates().map(({ dashboard, ...t }) => ({ ...t, panels: dashboard.panels.length })) });
+    }
+    if (key === 'POST /import') {
+      need('editor', 'admin');
+      const b = await body(req);
+      let source: ImportSource;
+      if (typeof b.template === 'string') source = { template: b.template };
+      else if (b.grafanaId !== undefined) {
+        source = { grafanaId: Number(b.grafanaId), ...(b.revision !== undefined && b.revision !== null && b.revision !== '' && { revision: Number(b.revision) }) };
+      } else if (b.json !== undefined) source = { json: b.json };
+      else throw new HttpError(400, 'Expected { template }, { grafanaId } or { json }');
+      const map = b.datasources;
+      if (map !== undefined && (typeof map !== 'object' || map === null || Array.isArray(map))) throw new HttpError(400, 'datasources must map keys to datasource ids');
+      const existing = options.keyring ? await store.listDatasources() : [];
+      try {
+        return json(await prepareImport(source, map as Record<string, string> | undefined, existing, options.fetch ?? fetch));
+      } catch (err) {
+        if (err instanceof ImportError) throw new HttpError(err.status, err.message);
+        throw err;
+      }
     }
 
     // Names for dashboard access lists.

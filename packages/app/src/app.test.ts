@@ -38,8 +38,23 @@ describe.skipIf(!url)('standalone app (live)', () => {
 
   let admin = '';
 
+  /** grafana.com, as the import sees it: dashboard 42 exists, 404 for others, 13 can't be reached. */
+  const fetched: string[] = [];
+  const grafanaStub = (async (input: string | URL | Request) => {
+    const u = String(input);
+    fetched.push(u);
+    if (u.includes('/13/')) throw new TypeError('fetch failed');
+    if (!u.includes('/42/')) return new Response('not found', { status: 404 });
+    return Response.json({
+      title: 'From grafana.com', uid: 'gnet-42', schemaVersion: 39,
+      __inputs: [{ name: 'DS_PROMETHEUS', label: 'Prometheus', type: 'datasource', pluginId: 'prometheus' }],
+      panels: [{ type: 'stat', title: 'Up', gridPos: { x: 0, y: 0, w: 6, h: 4 }, datasource: { type: 'prometheus', uid: '${DS_PROMETHEUS}' }, targets: [{ refId: 'A', expr: 'sum(up)' }] },
+        { type: 'text', title: 'Note', gridPos: { x: 6, y: 0, w: 6, h: 4 } }],
+    });
+  }) as typeof fetch;
+
   beforeAll(async () => {
-    app = await createApp({ pool, schema, setupCode: 'TEST-CODE', keyring: createKeyring(`k1:${generateSecretKey()}`), log: (l) => lines.push(l) });
+    app = await createApp({ pool, schema, setupCode: 'TEST-CODE', keyring: createKeyring(`k1:${generateSecretKey()}`), fetch: grafanaStub, log: (l) => lines.push(l) });
   });
   afterAll(async () => {
     await app?.close();
@@ -261,6 +276,69 @@ describe.skipIf(!url)('standalone app (live)', () => {
       const { rows } = await pool.query(`SELECT count(*)::int AS n FROM "${schema}".recent WHERE user_id = (SELECT id FROM "${schema}".users WHERE lower(email) = 'ada@example.com')`);
       expect(rows[0].n).toBe(20);
       expect(((await call('/api/library', { cookie: admin })).body.recent as string[]).slice(0, 2)).toEqual(['r21', 'r20']);
+    });
+  });
+
+  describe('import', () => {
+    it('lists templates for editors only', async () => {
+      const res = await call('/api/templates', { cookie: admin });
+      const templates = res.body.templates as Array<{ id: string; datasources: Array<{ type: string }>; panels: number }>;
+      expect(templates.map((t) => t.id).sort()).toEqual(['mysql-tables', 'node-overview', 'postgres-health', 'prometheus-targets', 'redis-info']);
+      expect(templates.find((t) => t.id === 'postgres-health')).toMatchObject({ datasources: [{ key: 'postgres', type: 'postgres' }], panels: 8 });
+      const viewer = (await call('/api/login', { body: { email: 'ed@example.com', password: 'reset by admin' } })).cookie;
+      await pool.query(`UPDATE "${schema}".users SET role = 'viewer' WHERE lower(email) = 'ed@example.com'`);
+      expect((await call('/api/templates', { cookie: viewer })).status).toBe(403);
+      expect((await call('/api/import', { cookie: viewer, body: { template: 'postgres-health' } })).status).toBe(403);
+      await pool.query(`UPDATE "${schema}".users SET role = 'editor' WHERE lower(email) = 'ed@example.com'`);
+    });
+
+    it('prepares a template, then maps its datasource to one that exists', async () => {
+      const saved = await call('/tessera/datasources/shopdb', { method: 'PUT', cookie: admin, body: { type: 'postgres', name: 'Shop DB', config: { host: 'localhost', database: 'shop', user: 'ro' }, secrets: { password: 'x' } } });
+      expect(saved.status).toBe(201);
+      const first = await call('/api/import', { cookie: admin, body: { template: 'postgres-health' } });
+      expect(first.body).toMatchObject({ kind: 'template', source: { template: 'postgres-health' }, datasources: [{ key: 'postgres', type: 'postgres' }], warnings: [] });
+      expect((first.body.dashboard as { panels: Array<{ datasource: string }> }).panels[0]!.datasource).toBe('postgres');
+
+      const mapped = await call('/api/import', { cookie: admin, body: { template: 'postgres-health', datasources: { postgres: 'shopdb' } } });
+      expect(new Set((mapped.body.dashboard as { panels: Array<{ datasource: string }> }).panels.map((p) => p.datasource))).toEqual(new Set(['shopdb']));
+      // The result saves through Tessera's API like any dashboard.
+      const put = await call('/tessera/dashboards/pg-health', { method: 'PUT', cookie: admin, body: { dashboard: { ...(mapped.body.dashboard as object), uid: 'pg-health' }, expectedVersion: 0 } });
+      expect(put.status).toBe(201);
+
+      const wrong = await call('/api/import', { cookie: admin, body: { template: 'postgres-health', datasources: { postgres: 'nope' } } });
+      expect([wrong.status, wrong.body.error]).toEqual([400, 'Datasource "nope" for postgres does not exist']);
+      expect((await call('/api/import', { cookie: admin, body: { template: 'nope' } })).status).toBe(404);
+      expect((await call('/api/import', { cookie: admin, body: {} })).status).toBe(400);
+    });
+
+    it('converts Grafana and Tessera files', async () => {
+      const g = await call('/api/import', { cookie: admin, body: { json: { dashboard: { title: 'G', schemaVersion: 30, templating: { list: [] }, panels: [
+        { type: 'stat', title: 'S', gridPos: { x: 0, y: 0, w: 4, h: 3 }, datasource: 'Main', targets: [{ refId: 'A', rawSql: "SELECT 1 WHERE x = '$v'" }] }] }, meta: {} } } });
+      expect(g.body).toMatchObject({ kind: 'grafana', datasources: [{ key: 'Main', label: 'Main' }] });
+      expect((g.body.dashboard as { panels: Array<{ targets: unknown[] }> }).panels[0]!.targets).toEqual([{ refId: 'A', rawSql: 'SELECT 1 WHERE x = $v' }]);
+
+      const t = await call('/api/import', { cookie: admin, body: { json: { ...newDashboard('x').dashboard, version: 7, panels: [
+        { id: 1, type: 'stat', title: 'S', gridPos: { x: 0, y: 0, w: 4, h: 3 }, datasource: 'shopdb', targets: [{ refId: 'A', rawSql: 'SELECT 1' }] }] } } });
+      expect(t.body).toMatchObject({ kind: 'tessera', datasources: [{ key: 'shopdb', label: 'shopdb (exists here)' }] });
+      expect((t.body.dashboard as { version?: number }).version).toBeUndefined();
+
+      const bad = await call('/api/import', { cookie: admin, body: { json: { uid: 'x', title: 'X', schemaVersion: 1, time: { from: 'now-1h', to: 'now' }, variables: [], panels: 'no' } } });
+      expect([bad.status, bad.body.error]).toEqual([400, 'Not a dashboard Tessera can open: panels must be a list']);
+    });
+
+    it('downloads by grafana.com id, sending the JSON back so the second step does not download again', async () => {
+      fetched.length = 0;
+      const r = await call('/api/import', { cookie: admin, body: { grafanaId: 42 } });
+      expect(fetched).toEqual(['https://grafana.com/api/dashboards/42/revisions/latest/download']);
+      expect(r.body).toMatchObject({ kind: 'grafana', datasources: [{ key: 'DS_PROMETHEUS', type: 'prometheus', label: 'Prometheus' }], warnings: ['Text panels skipped: Tessera has no text panel'] });
+      expect((r.body.source as { json: { title: string } }).json.title).toBe('From grafana.com');
+
+      await call('/api/import', { cookie: admin, body: { grafanaId: '42', revision: 3 } });
+      expect(fetched[1]).toBe('https://grafana.com/api/dashboards/42/revisions/3/download');
+      expect((await call('/api/import', { cookie: admin, body: { grafanaId: 7 } })).body.error).toBe('grafana.com has no dashboard 7');
+      expect((await call('/api/import', { cookie: admin, body: { grafanaId: 13 } })).status).toBe(502);
+      expect((await call('/api/import', { cookie: admin, body: { grafanaId: 'x' } })).status).toBe(400);
+      expect((await call('/api/import', { cookie: admin, body: { grafanaId: 42, revision: -1 } })).status).toBe(400);
     });
   });
 

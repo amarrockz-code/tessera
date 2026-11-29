@@ -1,0 +1,302 @@
+{
+  "id": "node-overview",
+  "title": "Linux host: node_exporter overview",
+  "description": "CPU, memory, disk, network and load of one host, from Prometheus scraping node_exporter. Pick the host with the Instance variable.",
+  "datasources": [
+    {
+      "key": "prometheus",
+      "type": "prometheus",
+      "label": "Prometheus with node_exporter"
+    }
+  ],
+  "dashboard": {
+    "uid": "node-overview",
+    "schemaVersion": 1,
+    "access": {
+      "viewers": [
+        {
+          "role": "viewer"
+        }
+      ]
+    },
+    "title": "Linux host: node_exporter overview",
+    "time": {
+      "from": "now-6h",
+      "to": "now"
+    },
+    "variables": [
+      {
+        "name": "instance",
+        "label": "Instance",
+        "type": "query",
+        "datasource": "prometheus",
+        "query": {
+          "refId": "options",
+          "labelValues": "instance",
+          "match": "node_uname_info"
+        }
+      }
+    ],
+    "panels": [
+      {
+        "id": 1,
+        "type": "gauge",
+        "title": "CPU busy",
+        "gridPos": {
+          "x": 0,
+          "y": 0,
+          "w": 6,
+          "h": 6
+        },
+        "datasource": "prometheus",
+        "targets": [
+          {
+            "refId": "A",
+            "expr": "100 * (1 - avg(rate(node_cpu_seconds_total{mode=\"idle\", instance=\"$instance\"}[$__rate_interval])))",
+            "instant": true
+          }
+        ],
+        "options": {
+          "unit": "%",
+          "decimals": 1,
+          "min": 0,
+          "max": 100,
+          "thresholds": [
+            {
+              "value": 0,
+              "color": "good"
+            },
+            {
+              "value": 80,
+              "color": "warning"
+            },
+            {
+              "value": 95,
+              "color": "critical"
+            }
+          ]
+        }
+      },
+      {
+        "id": 2,
+        "type": "gauge",
+        "title": "Memory used",
+        "gridPos": {
+          "x": 6,
+          "y": 0,
+          "w": 6,
+          "h": 6
+        },
+        "datasource": "prometheus",
+        "targets": [
+          {
+            "refId": "A",
+            "expr": "100 * (1 - node_memory_MemAvailable_bytes{instance=\"$instance\"} / node_memory_MemTotal_bytes{instance=\"$instance\"})",
+            "instant": true
+          }
+        ],
+        "options": {
+          "unit": "%",
+          "decimals": 1,
+          "min": 0,
+          "max": 100,
+          "thresholds": [
+            {
+              "value": 0,
+              "color": "good"
+            },
+            {
+              "value": 80,
+              "color": "warning"
+            },
+            {
+              "value": 95,
+              "color": "critical"
+            }
+          ]
+        }
+      },
+      {
+        "id": 3,
+        "type": "gauge",
+        "title": "Root disk used",
+        "gridPos": {
+          "x": 12,
+          "y": 0,
+          "w": 6,
+          "h": 6
+        },
+        "datasource": "prometheus",
+        "targets": [
+          {
+            "refId": "A",
+            "expr": "100 * (1 - node_filesystem_avail_bytes{instance=\"$instance\", mountpoint=\"/\"} / node_filesystem_size_bytes{instance=\"$instance\", mountpoint=\"/\"})",
+            "instant": true
+          }
+        ],
+        "options": {
+          "unit": "%",
+          "decimals": 1,
+          "min": 0,
+          "max": 100,
+          "thresholds": [
+            {
+              "value": 0,
+              "color": "good"
+            },
+            {
+              "value": 80,
+              "color": "warning"
+            },
+            {
+              "value": 90,
+              "color": "critical"
+            }
+          ]
+        }
+      },
+      {
+        "id": 4,
+        "type": "stat",
+        "title": "Uptime",
+        "gridPos": {
+          "x": 18,
+          "y": 0,
+          "w": 6,
+          "h": 6
+        },
+        "datasource": "prometheus",
+        "targets": [
+          {
+            "refId": "A",
+            "expr": "(time() - node_boot_time_seconds{instance=\"$instance\"}) / 86400",
+            "instant": true
+          }
+        ],
+        "options": {
+          "unit": "days",
+          "decimals": 1
+        }
+      },
+      {
+        "id": 5,
+        "type": "timeseries",
+        "title": "CPU by mode (cores)",
+        "gridPos": {
+          "x": 0,
+          "y": 6,
+          "w": 12,
+          "h": 8
+        },
+        "datasource": "prometheus",
+        "targets": [
+          {
+            "refId": "A",
+            "expr": "sum by (mode) (rate(node_cpu_seconds_total{instance=\"$instance\", mode!=\"idle\"}[$__rate_interval]))",
+            "legendFormat": "{{mode}}"
+          }
+        ],
+        "options": {
+          "area": true
+        }
+      },
+      {
+        "id": 6,
+        "type": "timeseries",
+        "title": "Load average",
+        "gridPos": {
+          "x": 12,
+          "y": 6,
+          "w": 12,
+          "h": 8
+        },
+        "datasource": "prometheus",
+        "targets": [
+          {
+            "refId": "A",
+            "expr": "node_load1{instance=\"$instance\"}",
+            "legendFormat": "1 min"
+          },
+          {
+            "refId": "B",
+            "expr": "node_load5{instance=\"$instance\"}",
+            "legendFormat": "5 min"
+          },
+          {
+            "refId": "C",
+            "expr": "node_load15{instance=\"$instance\"}",
+            "legendFormat": "15 min"
+          }
+        ]
+      },
+      {
+        "id": 7,
+        "type": "timeseries",
+        "title": "Network (bytes/s)",
+        "gridPos": {
+          "x": 0,
+          "y": 14,
+          "w": 12,
+          "h": 8
+        },
+        "datasource": "prometheus",
+        "targets": [
+          {
+            "refId": "A",
+            "expr": "rate(node_network_receive_bytes_total{instance=\"$instance\", device!=\"lo\"}[$__rate_interval])",
+            "legendFormat": "{{device}} in"
+          },
+          {
+            "refId": "B",
+            "expr": "rate(node_network_transmit_bytes_total{instance=\"$instance\", device!=\"lo\"}[$__rate_interval])",
+            "legendFormat": "{{device}} out"
+          }
+        ]
+      },
+      {
+        "id": 8,
+        "type": "timeseries",
+        "title": "Disk I/O (bytes/s)",
+        "gridPos": {
+          "x": 12,
+          "y": 14,
+          "w": 12,
+          "h": 8
+        },
+        "datasource": "prometheus",
+        "targets": [
+          {
+            "refId": "A",
+            "expr": "sum by (device) (rate(node_disk_read_bytes_total{instance=\"$instance\"}[$__rate_interval]))",
+            "legendFormat": "{{device}} read"
+          },
+          {
+            "refId": "B",
+            "expr": "sum by (device) (rate(node_disk_written_bytes_total{instance=\"$instance\"}[$__rate_interval]))",
+            "legendFormat": "{{device}} write"
+          }
+        ]
+      },
+      {
+        "id": 9,
+        "type": "table",
+        "title": "Filesystems: % used",
+        "gridPos": {
+          "x": 0,
+          "y": 22,
+          "w": 24,
+          "h": 7
+        },
+        "datasource": "prometheus",
+        "targets": [
+          {
+            "refId": "A",
+            "expr": "100 * (1 - node_filesystem_avail_bytes{instance=\"$instance\", fstype!~\"tmpfs|overlay|squashfs|ramfs\"} / node_filesystem_size_bytes{instance=\"$instance\", fstype!~\"tmpfs|overlay|squashfs|ramfs\"})",
+            "legendFormat": "{{mountpoint}}",
+            "instant": true
+          }
+        ]
+      }
+    ]
+  }
+}
