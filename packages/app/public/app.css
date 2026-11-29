@@ -1,0 +1,49 @@
+/*
+ * The app's light and dark themes. These are the element's own neomorphic values
+ * (packages/element/src/theme.ts) set as --tessera-*, so the app shell and every
+ * <tessera-dashboard> in it share one set. Change both together.
+ */
+:root[data-theme='light'] {
+  color-scheme: light;
+  --tessera-bg: #e9edf4;
+  --tessera-panel-bg: #e9edf4;
+  --tessera-shadow-dark: #c8cedb;
+  --tessera-shadow-light: #ffffff;
+  --tessera-text: #1c2d4a;
+  --tessera-text-muted: #55617a;
+  --tessera-border: rgba(28, 45, 74, 0.12);
+  --tessera-grid: rgba(28, 45, 74, 0.08);
+  --tessera-accent: #3d5a95;
+  --tessera-good: #047857;
+  --tessera-critical: #be123c;
+}
+:root[data-theme='dark'] {
+  color-scheme: dark;
+  --tessera-bg: #262b36;
+  --tessera-panel-bg: #262b36;
+  --tessera-shadow-dark: #1b1f27;
+  --tessera-shadow-light: #313846;
+  --tessera-text: #e4eaf6;
+  --tessera-text-muted: #94a2bd;
+  --tessera-border: rgba(226, 232, 245, 0.12);
+  --tessera-grid: rgba(226, 232, 245, 0.1);
+  --tessera-accent: #9fb6dd;
+  --tessera-good: #34d399;
+  --tessera-critical: #fb7185;
+}
+:root {
+  --tessera-font: system-ui, -apple-system, 'Segoe UI', sans-serif;
+  --tessera-radius: 16px;
+  --tessera-control-radius: 10px;
+  --tessera-panel-shadow: 8px 8px 16px var(--tessera-shadow-dark), -8px -8px 16px var(--tessera-shadow-light);
+  --tessera-raised-shadow: 3px 3px 7px var(--tessera-shadow-dark), -3px -3px 7px var(--tessera-shadow-light);
+  --tessera-inset-shadow: inset 2px 2px 5px var(--tessera-shadow-dark), inset -2px -2px 5px var(--tessera-shadow-light);
+}
+html, body { margin: 0; min-height: 100%; }
+body {
+  background: var(--tessera-bg);
+  color: var(--tessera-text);
+  font-family: var(--tessera-font);
+  font-size: 14px;
+  line-height: 1.5;
+}

@@ -9,7 +9,7 @@
        own chrome to match. "Ledger" shows a host theme: --tessera-* variables override the built-in one. */
     :root { --page-bg: #e9edf4; --chrome-text: #1c2d4a; --chrome-muted: #55617a; --shadow-dark: #c8cedb; --shadow-light: #ffffff; --accent: #3d5a95; }
     :root[data-theme="dark"] { --page-bg: #262b36; --chrome-text: #e4eaf6; --chrome-muted: #94a2bd; --shadow-dark: #1b1f27; --shadow-light: #313846; --accent: #9fb6dd; }
-    /* "Ledger" dark theme: ink and brass, an example of a host theme. */
+    /* "Ledger" dark theme: ink and brass, an example of a host theme mapped onto --tessera-*. */
     :root[data-theme="ledger-dark"] {
       --tessera-font: "Georgia", "Iowan Old Style", serif;
       --tessera-text: #ece4d3;
@@ -98,11 +98,11 @@
     // Dashboards this user may see, from the handler; ?d=<uid> picks one.
     const board = document.querySelector('tessera-dashboard');
     const pick = document.getElementById('dash');
-    const wanted = new URLSearchParams(location.search).get('d') ?? localStorage.getItem('demo_dash') ?? 'example-overview';
+    const wanted = new URLSearchParams(location.search).get('d') ?? localStorage.getItem('demo_dash') ?? 'web-analytics';
     fetch('/tessera/dashboards').then((r) => r.json()).then(({ dashboards = [], canCreate }) => {
       document.getElementById('new').hidden = !canCreate;
       for (const d of dashboards) pick.add(new Option(d.title, d.uid, false, d.uid === wanted));
-      board.uid = dashboards.some((d) => d.uid === wanted) ? wanted : (dashboards[0]?.uid ?? 'example-overview');
+      board.uid = dashboards.some((d) => d.uid === wanted) ? wanted : (dashboards[0]?.uid ?? 'web-analytics');
       pick.value = board.uid;
     });
     pick.onchange = () => { board.uid = pick.value; localStorage.setItem('demo_dash', pick.value); };

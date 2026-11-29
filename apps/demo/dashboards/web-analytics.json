@@ -1,0 +1,231 @@
+{
+  "uid": "web-analytics",
+  "title": "Website \u00b7 Visits and signups (Postgres)",
+  "schemaVersion": 1,
+  "time": {
+    "from": "now-30d",
+    "to": "now"
+  },
+  "access": {
+    "viewers": [
+      {
+        "role": "viewer"
+      }
+    ]
+  },
+  "variables": [
+    {
+      "name": "country",
+      "label": "Country",
+      "type": "query",
+      "datasource": "web",
+      "query": {
+        "refId": "options",
+        "rawSql": "SELECT DISTINCT country FROM web.visits ORDER BY 1"
+      },
+      "multi": true
+    }
+  ],
+  "panels": [
+    {
+      "id": 1,
+      "type": "stat",
+      "title": "Visits",
+      "datasource": "web",
+      "gridPos": {
+        "x": 0,
+        "y": 0,
+        "w": 6,
+        "h": 3
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "rawSql": "SELECT count(*) AS visits FROM web.visits WHERE $__timeFilter(ts) AND country IN ($country)"
+        }
+      ]
+    },
+    {
+      "id": 2,
+      "type": "stat",
+      "title": "Signups",
+      "datasource": "web",
+      "gridPos": {
+        "x": 6,
+        "y": 0,
+        "w": 6,
+        "h": 3
+      },
+      "options": {
+        "color": "good"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "rawSql": "SELECT count(*) AS signups FROM web.signups WHERE $__timeFilter(ts) AND country IN ($country)"
+        }
+      ]
+    },
+    {
+      "id": 3,
+      "type": "stat",
+      "title": "Average visit",
+      "datasource": "web",
+      "gridPos": {
+        "x": 12,
+        "y": 0,
+        "w": 6,
+        "h": 3
+      },
+      "options": {
+        "decimals": 0,
+        "unit": "s"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "rawSql": "SELECT avg(duration_s) AS seconds FROM web.visits WHERE $__timeFilter(ts) AND country IN ($country)"
+        }
+      ]
+    },
+    {
+      "id": 4,
+      "type": "stat",
+      "title": "Paid signups",
+      "datasource": "web",
+      "gridPos": {
+        "x": 18,
+        "y": 0,
+        "w": 6,
+        "h": 3
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "rawSql": "SELECT count(*) AS paid FROM web.signups WHERE $__timeFilter(ts) AND country IN ($country) AND plan <> 'free'"
+        }
+      ]
+    },
+    {
+      "id": 5,
+      "type": "gauge",
+      "title": "Mobile share",
+      "datasource": "web",
+      "gridPos": {
+        "x": 0,
+        "y": 3,
+        "w": 6,
+        "h": 8
+      },
+      "options": {
+        "unit": "%",
+        "decimals": 1,
+        "min": 0,
+        "max": 100
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "rawSql": "SELECT 100.0 * count(*) FILTER (WHERE device = 'mobile') / nullif(count(*), 0) AS mobile FROM web.visits WHERE $__timeFilter(ts) AND country IN ($country)"
+        }
+      ]
+    },
+    {
+      "id": 6,
+      "type": "heatmap",
+      "title": "Visits by hour and weekday",
+      "datasource": "web",
+      "gridPos": {
+        "x": 6,
+        "y": 3,
+        "w": 18,
+        "h": 8
+      },
+      "options": {
+        "color": "palette-1",
+        "unit": "visits"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "rawSql": "SELECT to_char(ts, 'HH24') AS hour, to_char(ts, 'Dy') AS day, count(*) AS visits FROM web.visits WHERE $__timeFilter(ts) AND country IN ($country) GROUP BY 1, 2 ORDER BY min(extract(isodow FROM ts)), 1"
+        }
+      ]
+    },
+    {
+      "id": 7,
+      "type": "timeseries",
+      "title": "Visits per day",
+      "datasource": "web",
+      "gridPos": {
+        "x": 0,
+        "y": 11,
+        "w": 16,
+        "h": 8
+      },
+      "options": {
+        "area": true
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "rawSql": "SELECT $__timeGroup(ts, 1d) AS time, count(*) AS visits FROM web.visits WHERE $__timeFilter(ts) AND country IN ($country) GROUP BY 1 ORDER BY 1"
+        }
+      ]
+    },
+    {
+      "id": 8,
+      "type": "pie",
+      "title": "Devices",
+      "datasource": "web",
+      "gridPos": {
+        "x": 16,
+        "y": 11,
+        "w": 8,
+        "h": 8
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "rawSql": "SELECT device, count(*) AS visits FROM web.visits WHERE $__timeFilter(ts) AND country IN ($country) GROUP BY 1 ORDER BY 2 DESC"
+        }
+      ]
+    },
+    {
+      "id": 9,
+      "type": "bar",
+      "title": "Signups by plan",
+      "datasource": "web",
+      "gridPos": {
+        "x": 0,
+        "y": 19,
+        "w": 8,
+        "h": 8
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "rawSql": "SELECT plan, count(*) AS signups FROM web.signups WHERE $__timeFilter(ts) AND country IN ($country) GROUP BY 1 ORDER BY 2 DESC"
+        }
+      ]
+    },
+    {
+      "id": 10,
+      "type": "table",
+      "title": "Top pages",
+      "datasource": "web",
+      "gridPos": {
+        "x": 8,
+        "y": 19,
+        "w": 16,
+        "h": 8
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "rawSql": "SELECT path AS page, count(*) AS visits, round(avg(duration_s)) AS \"average seconds\" FROM web.visits WHERE $__timeFilter(ts) AND country IN ($country) GROUP BY 1 ORDER BY 2 DESC LIMIT 10"
+        }
+      ]
+    }
+  ]
+}

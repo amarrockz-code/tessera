@@ -1,6 +1,6 @@
 # Tessera
 
-Embeddable dashboard SDK: a Web Component plus a server-side query router that host apps mount behind their own login.
+Embeddable dashboard SDK: a Web Component plus a server-side query router that host apps mount behind their own login. The same packages also run as a standalone dashboard app (`packages/app`, in progress).
 
 ## Packages
 
@@ -16,8 +16,9 @@ Embeddable dashboard SDK: a Web Component plus a server-side query router that h
 | `@tesserajs/datasource-redis` | Phase 1 | Redis plugin: read-command allowlist, key-prefix scope, capped scans and rows, ACL write check. |
 | `@tesserajs/datasource-prometheus` | Phase 1 | Prometheus plugin: range/instant/label-values queries, escaped variables, range, step and series limits. |
 | `@tesserajs/store-postgres` | Phase 2 | Dashboards with version history and stale-save refusal, datasources with encrypted secrets, `tessera migrate` CLI. |
+| `@tesserajs/app` | Phase 4, not published yet | The standalone app: first-run setup, sign-in, roles, and (coming) dashboards, folders, users and datasources pages. `tessera-app serve`. |
 
-The editor (dashboard CRUD routes, ad-hoc queries, datasource management UI) is Phase 2, in progress (see `progress.md`).
+The editor (Phase 2) is done. Phase 4, the standalone app, is in progress; `progress.md` has the steps.
 
 ## Postgres store
 
@@ -45,9 +46,30 @@ Datasource secrets (the plugin's `secretFields`) are sealed with AES-256-GCM, bo
 pnpm demo        # builds, then serves http://localhost:3100
 ```
 
-`apps/demo` mounts the handler at `/tessera` with `nodeHandler` and shows a dashboard per datasource: sample family data (`DEMO_PG_URL`, read-only transactions), BullMQ-style job queues (`DEMO_REDIS_URL`, keys under `bull:` only), seeded shop orders in MySQL (`DEMO_MYSQL_URL`) and Prometheus monitoring itself (`DEMO_PROM_URL`). All but Postgres are optional. Each query is logged as an `[audit]` line. The top bar switches the demo user (superadmin, editor, viewer, not on the access list) and the host theme; `?theme=dark` also works.
+`apps/demo` mounts the handler at `/tessera` with `nodeHandler` and shows a dashboard per datasource, over sample data: website visits and signups in Postgres (`DEMO_PG_URL`, read-only transactions), BullMQ-style job queues in Redis (`DEMO_REDIS_URL`, keys under `bull:` only), shop orders in MySQL (`DEMO_MYSQL_URL`) and Prometheus monitoring itself (`DEMO_PROM_URL`). All but Postgres are optional. `node apps/demo/seed.mjs` creates the Postgres tables (schema `web`) and the Redis keys; use a Redis database of its own, e.g. `redis://localhost:6379/14`. Each query is logged as an `[audit]` line. The top bar switches the demo user (superadmin, editor, viewer, not on the access list) and the host theme; `?theme=dark` also works.
 
 With `DEMO_STORE_URL` (a Postgres database for the store, e.g. `tessera_dev`) the demo keeps dashboards in `postgresStore`, migrating on start and seeding the JSON files that are missing. With `DEMO_SECRET_KEYS` as well, superadmins can add datasources from the editor. The editor role has `dashboard.edit` and `query.adhoc` only: it can build a dashboard (New dashboard, then Edit) but not manage datasources.
+
+## Standalone app
+
+```sh
+pnpm app         # builds, then serves http://127.0.0.1:3101 with the settings in .env.app
+```
+
+`packages/app` runs Tessera with its own sign-in, for services that have no UI to host it. It keeps everything in one Postgres schema: store-postgres' dashboards and datasources plus its own `users` and `sessions` tables (`app_migrations`). Both sets of migrations run on start.
+
+| Setting | Meaning |
+| --- | --- |
+| `TESSERA_STORE_URL` | Postgres URL; the role creates and writes schema `tessera` (required) |
+| `TESSERA_SECRET_KEYS` | Seals datasource passwords (`id:key`, from `npx tessera gen-key`); without it, datasources can't be added |
+| `TESSERA_PUBLIC_ORIGIN` | The URL people open, e.g. `https://dash.example.com`, when behind a TLS proxy (also turns on `Secure` cookies) |
+| `TESSERA_SETUP_CODE` | Fixes the first-run setup code; default random |
+| `TESSERA_SCHEMA`, `TESSERA_SESSION_DAYS` | Default `tessera`, 14 |
+| `PORT`, `HOST` | Default 3101, 127.0.0.1 |
+
+The local `.env.app` (gitignored) points at the `tessera_app_dev` database. On the first start with no users, the log prints a one-time setup code; the setup page asks for it before creating the first admin. Roles: `viewer` views, `editor` also builds dashboards and runs ad-hoc queries, `admin` also manages datasources.
+
+Sign-in details: scrypt password hashes; an HttpOnly, SameSite=Lax session cookie whose SHA-256 is the only copy in the database; sessions slide to 14 days of inactivity; 10 failed sign-ins for one email lock it for 15 minutes; a password change signs out the other sessions.
 
 ## Develop
 
