@@ -1,6 +1,6 @@
 {
   "name": "@tesserajs/viz",
-  "version": "0.0.0",
+  "version": "0.1.0",
   "description": "Tessera panel renderers on ECharts. Each panel type is its own lazy chunk.",
   "keywords": [
     "tessera",
