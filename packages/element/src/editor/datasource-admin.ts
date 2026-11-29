@@ -58,7 +58,7 @@ export class TesseraDatasourceAdmin extends LitElement {
     :host { position: fixed; inset: 0; z-index: 1000; display: flex; align-items: center; justify-content: center; padding: 24px; background: rgba(10, 14, 22, 0.35); }
     .dialog {
       display: flex; flex-direction: column; width: min(960px, 100%); max-height: 100%; overflow: hidden;
-      background: var(--tsr-bg); color: var(--tsr-text); border-radius: var(--tsr-radius); box-shadow: var(--tsr-panel-shadow);
+      background: var(--tsr-panel-bg); color: var(--tsr-text); border-radius: var(--tsr-radius); box-shadow: var(--tsr-panel-shadow);
       font-family: var(--tsr-font); font-size: 14px;
     }
     header { display: flex; align-items: center; gap: 10px; padding: 14px 18px; }

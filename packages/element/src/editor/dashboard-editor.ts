@@ -151,7 +151,7 @@ export class TesseraDashboardEditor extends LitElement {
     }
     aside {
       position: fixed; top: 0; right: 0; bottom: 0; z-index: 900; width: min(380px, 100vw); overflow: auto; box-sizing: border-box;
-      padding: 18px; background: var(--tsr-bg); color: var(--tsr-text); box-shadow: var(--tsr-panel-shadow); font-family: var(--tsr-font);
+      padding: 18px; background: var(--tsr-panel-bg); color: var(--tsr-text); box-shadow: var(--tsr-panel-shadow); font-family: var(--tsr-font);
     }
     aside header { display: flex; align-items: center; margin-bottom: 14px; }
     aside h3 { flex: 1; margin: 0; font-size: 16px; }
