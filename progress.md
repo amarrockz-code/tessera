@@ -29,7 +29,7 @@
 - [x] apps/demo: local host on :3100 over myrooots_dev (`pnpm demo`) {priority: high, status: done}
 - [x] react: `<TesseraDashboard>` for React 18/19, server-render safe ("use client", lazy element import) {priority: medium, status: done}
 - [x] myrooots admin: Dashboards tab (site traffic, family overview) via `nodeHandler`, loaded from TESSERA_DIR at runtime so CI/prod deploys are unaffected; admin theme mapped onto --tessera-* {priority: high, status: done}
-- [ ] myrooots admin in production: switch admin/tessera.ts from TESSERA_DIR to the published `@tesserajs/*` packages once 0.1.0 is on npm, and set TESSERA_PUBLIC_ORIGIN behind nginx {priority: medium, status: pending}
+- [ ] myrooots admin in production: code ready on myrooots branch `tessera-pilot` (uses @tesserajs/* 0.1.0, off unless TESSERA_DASHBOARDS=1). To roll out: merge to release, then on the VPS set TESSERA_DASHBOARDS=1, TESSERA_PUBLIC_ORIGIN=https://admin.myrooots.app and ideally TESSERA_DATABASE_URL (read-only role) {priority: medium, status: pending}
 - [x] element: multi-value variables as a checkbox dropdown (applies on close, search over 8 options); grid reflows below 767px of its own width (container query); compact pie legend {priority: high, status: done}
 - [x] element: browser tests in Chromium via playwright-core (dropdown, search, apply-once, reflow by own width) {priority: medium, status: done}
 - [x] element: standalone browser build (`@tesserajs/element/browser/tessera.js`) for hosts with no build step {priority: high, status: done}
