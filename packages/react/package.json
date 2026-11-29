@@ -1,6 +1,6 @@
 {
   "name": "@tesserajs/react",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "React 18/19 wrapper for <tessera-dashboard>. Safe to render on the server (Next.js App Router).",
   "keywords": [
     "tessera",

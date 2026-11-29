@@ -1,5 +1,12 @@
 # @tesserajs/react
 
+## 0.1.1
+
+### Patch Changes
+
+- Updated dependencies [7ecc1f7]
+  - @tesserajs/element@0.1.1
+
 ## 0.1.0
 
 ### Minor Changes
