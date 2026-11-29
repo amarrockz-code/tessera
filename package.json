@@ -14,6 +14,7 @@
     "changeset": "changeset",
     "check": "pnpm build && pnpm typecheck && pnpm test && pnpm size",
     "demo": "pnpm build && node apps/demo/server.mjs",
+    "app": "pnpm build && node packages/app/dist/cli.js serve --env-file .env.app",
     "release": "pnpm build && changeset publish"
   },
   "devDependencies": {

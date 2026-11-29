@@ -1,0 +1,53 @@
+{
+  "name": "@tesserajs/app",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Tessera as a standalone dashboard app: sign-in, users and roles, folders, dashboards and datasources, stored in Postgres.",
+  "keywords": [
+    "tessera",
+    "dashboard",
+    "self-hosted"
+  ],
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/amarrockz-code/tessera.git",
+    "directory": "packages/app"
+  },
+  "homepage": "https://github.com/amarrockz-code/tessera#readme",
+  "bugs": "https://github.com/amarrockz-code/tessera/issues",
+  "type": "module",
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "bin": {
+    "tessera-app": "dist/cli.js"
+  },
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    }
+  },
+  "files": [
+    "dist",
+    "public"
+  ],
+  "scripts": {
+    "build": "tsup",
+    "typecheck": "tsc -p tsconfig.json",
+    "start": "node dist/cli.js serve"
+  },
+  "dependencies": {
+    "@tesserajs/datasource-mysql": "workspace:*",
+    "@tesserajs/datasource-postgres": "workspace:*",
+    "@tesserajs/datasource-prometheus": "workspace:*",
+    "@tesserajs/datasource-redis": "workspace:*",
+    "@tesserajs/server": "workspace:*",
+    "@tesserajs/store-postgres": "workspace:*",
+    "pg": "^8.23.1"
+  },
+  "devDependencies": {
+    "@types/pg": "^8.23.1",
+    "lit": "^3.3.3"
+  }
+}

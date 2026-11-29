@@ -16,6 +16,7 @@ export default defineConfig({
       '@tesserajs/store-postgres': src('store-postgres'),
       '@tesserajs/viz': src('viz'),
       '@tesserajs/react': src('react'),
+      '@tesserajs/app': src('app'),
     },
   },
   test: { include: ['packages/*/src/**/*.test.ts', 'tests/**/*.test.ts'] },
