@@ -4,16 +4,7 @@ import { PANEL_TYPES } from '@tesserajs/viz';
 import type { PanelQueryMode } from '../panel.js';
 import { controlStyles } from '../theme.js';
 import type { SqlTable } from './sql-complete.js';
-
-interface DatasourceInfo {
-  id: string;
-  type: string;
-  name: string;
-}
-interface PluginInfo {
-  type: string;
-  querySchema: Record<string, unknown>;
-}
+import { getJson, type DatasourceInfo, type PluginInfo } from './api.js';
 
 type OptionField = [key: string, label: string, kind: 'bool' | 'text' | 'number' | 'color'];
 const COLOR = ['', 'palette-1', 'palette-2', 'palette-3', 'palette-4', 'palette-5', 'palette-6', 'palette-7', 'palette-8', 'good', 'warning', 'critical'];
@@ -28,22 +19,6 @@ const OPTION_FIELDS: Record<string, OptionField[]> = {
   heatmap: [['color', 'Colour', 'color'], ['unit', 'Unit', 'text']],
   table: [],
 };
-
-/** Datasource lists and table names, fetched once per page. */
-const cache = new Map<string, Promise<unknown>>();
-function getJson<T>(url: string): Promise<T> {
-  let p = cache.get(url);
-  if (!p) {
-    p = fetch(url, { credentials: 'same-origin' }).then(async (r) => {
-      const body = (await r.json()) as { error?: string };
-      if (!r.ok) throw new Error(body.error ?? `HTTP ${r.status}`);
-      return body;
-    });
-    p.catch(() => cache.delete(url));
-    cache.set(url, p);
-  }
-  return p as Promise<T>;
-}
 
 const queryOf = (p: Pick<Panel, 'datasource' | 'targets'> | undefined) => JSON.stringify([p?.datasource, p?.targets]);
 const nextRefId = (targets: Target[]) => {

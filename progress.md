@@ -46,8 +46,11 @@
 - [x] editor: query forms from plugin querySchema (oneOf variants, enums, booleans, numbers, lists, JSON fallback); SQL autocomplete of tables/columns/aliases/keywords/$variables/macros via `GET /datasources/:id/schema` (plugin `schema()`, Postgres + MySQL) {priority: medium, status: done}
 - [ ] editor: PromQL autocomplete (metric and label names from the Prometheus API) {priority: low, status: pending}
 - [ ] editor: undo/redo in edit mode {priority: low, status: pending}
-- [ ] editor: variables editor {priority: medium, status: pending}
-- [ ] editor: datasource admin (list, add/edit from configSchema, secrets write-only, test connection) {priority: medium, status: pending}
-- [ ] demo + pilot host app: Postgres store and editor in apps/demo, then the pilot host app admin pilot (done when a `dashboard.edit` role, not only superadmin, builds a dashboard without JSON) {priority: medium, status: pending}
+- [x] editor: variables editor (custom, query with options preview, textbox, identifier; checked with validateDashboard's rules); textbox variables shown in the viewer bar; a failing query variable no longer stops a dashboard opening (`variableErrors`) {priority: medium, status: done}
+- [x] editor: datasource admin (editor chunk now ~21 KB gz, budget 40 KB with the viewer; viewer 15.4 KB) (list, add/edit from configSchema, secrets write-only, test connection, delete with in-use check; config datasources read-only) {priority: medium, status: done}
+- [x] demo: Postgres store (`DEMO_STORE_URL`, tessera_dev), editor role (dashboard.edit + query.adhoc), New dashboard via `createDashboard` + `canCreate`; browser-tested {priority: medium, status: done}
+- [ ] pilot host app admin pilot of the editor (done when a `dashboard.edit` role, not only superadmin, builds a dashboard without JSON) {priority: medium, status: pending}
+- [ ] editor: dashboard settings without JSON (access list / viewers, default time range, delete dashboard) {priority: low, status: pending}
+- [ ] editor: renaming a variable could offer to rewrite `$old` in the dashboard's queries {priority: low, status: pending}
 - [x] server: Postgres store + `tessera migrate`, secret encryption with key ids (`@tesserajs/store-postgres`; `WritableDashboardStore`/`DatasourceStore` contracts and `createKeyring` in server; live tests in throwaway schemas) {priority: high, status: done}
 - [ ] Publish `@tesserajs/store-postgres` once by hand (`npm publish` from packages/store-postgres after build), then `npm trust github` it so later releases go through the workflow {priority: medium, status: pending}

@@ -4,6 +4,7 @@ import type { Dashboard, GridPos, Panel } from '@tesserajs/core';
 import type { PanelQueryMode } from '../panel.js';
 import { controlStyles } from '../theme.js';
 import { compact, nextSlot, nudge, place } from './layout.js';
+import { getJson, type DatasourceList } from './api.js';
 
 interface VersionInfo {
   version: number;
@@ -27,6 +28,7 @@ type Notice = { kind: 'info' | 'error'; text: string } | null;
 
 const sameQuery = (a: Panel, b: Panel) => a.datasource === b.datasource && JSON.stringify(a.targets) === JSON.stringify(b.targets);
 const comparable = (d: Dashboard) => JSON.stringify({ ...d, version: undefined });
+const sameVariables = (a: Dashboard, b: Dashboard) => JSON.stringify(a.variables) === JSON.stringify(b.variables);
 
 /**
  * Edit mode of <tessera-dashboard>: arrange panels on the grid (drag the header to move, the
@@ -54,6 +56,8 @@ export class TesseraDashboardEditor extends LitElement {
     conflict: { state: true },
     notice: { state: true },
     message: { state: true },
+    dialog: { state: true },
+    canManage: { state: true },
   };
 
   declare api: string;
@@ -75,7 +79,10 @@ export class TesseraDashboardEditor extends LitElement {
   declare conflict: number | null;
   declare notice: Notice;
   declare message: string;
+  declare dialog: 'variables' | 'datasources' | null;
+  declare canManage: boolean;
   private drag: Drag | null = null;
+  private preview: { key: string; vars: Record<string, unknown> } = { key: '', vars: {} };
 
   private readonly beforeUnload = (e: BeforeUnloadEvent) => {
     if (this.dirty) {
@@ -98,6 +105,8 @@ export class TesseraDashboardEditor extends LitElement {
     this.conflict = null;
     this.notice = null;
     this.message = '';
+    this.dialog = null;
+    this.canManage = false;
   }
 
   static override styles = [controlStyles, css`
@@ -156,6 +165,7 @@ export class TesseraDashboardEditor extends LitElement {
   override connectedCallback() {
     super.connectedCallback();
     window.addEventListener('beforeunload', this.beforeUnload);
+    getJson<DatasourceList>(`${this.api}/datasources`).then((l) => (this.canManage = l.canManage), () => {});
   }
 
   override disconnectedCallback() {
@@ -175,10 +185,28 @@ export class TesseraDashboardEditor extends LitElement {
     this.working = { ...this.working, panels };
   }
 
+  /** Saved queries run as saved; with edited variables they preview through /query/adhoc when allowed. */
   private queryMode(p: Panel): PanelQueryMode {
     const saved = this.dashboard.panels.find((s) => s.id === p.id);
-    if (saved && sameQuery(saved, p)) return 'saved';
+    if (saved && sameQuery(saved, p)) return this.canPreview && !sameVariables(this.working, this.dashboard) ? 'adhoc' : 'saved';
     return this.canPreview ? 'adhoc' : 'blocked';
+  }
+
+  /**
+   * Values for previews under the edited variables: a value is kept only while its variable's
+   * definition is unchanged, so the server falls back to the new default instead of refusing it.
+   * The same object is returned until something changes, so panels do not refetch on every render.
+   */
+  private previewVars(): Record<string, unknown> {
+    const key = JSON.stringify([this.vars, this.working.variables, this.dashboard.variables]);
+    if (key !== this.preview.key) {
+      const before = new Map(this.dashboard.variables.map((v) => [v.name, JSON.stringify(v)]));
+      const vars = Object.fromEntries(
+        this.working.variables.filter((v) => before.get(v.name) === JSON.stringify(v) && v.name in this.vars).map((v) => [v.name, this.vars[v.name]]),
+      );
+      this.preview = { key, vars };
+    }
+    return this.preview.vars;
   }
 
   // ── Panels ──────────────────────────────────────────────────────────────
@@ -338,6 +366,7 @@ export class TesseraDashboardEditor extends LitElement {
   /** `order` is the reading position, used by the narrow layout; DOM order never changes while editing. */
   private renderCell(p: Panel, order: number) {
     const g = p.gridPos;
+    const mode = this.queryMode(p);
     return html`<div
       class="cell ${this.dragId === p.id ? 'dragging' : ''}"
       data-id=${p.id}
@@ -347,11 +376,11 @@ export class TesseraDashboardEditor extends LitElement {
         .api=${this.api}
         .dashboardUid=${this.dashboard.uid}
         .panel=${p}
-        .query=${this.queryMode(p)}
+        .query=${mode}
         .variables=${this.working.variables}
         .timeFrom=${this.timeFrom}
         .timeTo=${this.timeTo}
-        .vars=${this.vars}
+        .vars=${mode === 'adhoc' ? this.previewVars() : this.vars}
         .themeVersion=${this.themeVersion}
         .refreshKey=${this.refreshKey}
       ></tessera-panel>
@@ -415,6 +444,8 @@ export class TesseraDashboardEditor extends LitElement {
       <div class="toolbar">
         <input class="title" aria-label="Dashboard title" .value=${w.title} @input=${(e: Event) => (this.working = { ...w, title: (e.target as HTMLInputElement).value })} />
         <button @click=${() => this.newPanel()}>Add panel</button>
+        <button @click=${() => (this.dialog = 'variables')}>Variables${w.variables.length ? ` (${w.variables.length})` : ''}</button>
+        ${this.canManage ? html`<button @click=${() => (this.dialog = 'datasources')}>Datasources</button>` : nothing}
         <button @click=${() => this.openHistory()} ?disabled=${!this.dashboard.version}>History</button>
         <input class="msg" aria-label="Change note" placeholder="What changed? (optional)" maxlength="500" .value=${this.message}
           @input=${(e: Event) => (this.message = (e.target as HTMLInputElement).value)} />
@@ -449,13 +480,28 @@ export class TesseraDashboardEditor extends LitElement {
             .variables=${w.variables}
             .timeFrom=${this.timeFrom}
             .timeTo=${this.timeTo}
-            .vars=${this.vars}
+            .vars=${this.previewVars()}
             .canPreview=${this.canPreview}
             .themeVersion=${this.themeVersion}
             .isNew=${editing.isNew}
             @apply=${(e: CustomEvent<Panel>) => this.applyPanel(e.detail)}
             @cancel=${() => (this.editing = null)}
           ></tessera-panel-editor>`
+        : nothing}
+      ${this.dialog === 'variables'
+        ? html`<tessera-variables-editor
+            .api=${this.api}
+            .variables=${w.variables}
+            .canPreview=${this.canPreview}
+            @apply=${(e: CustomEvent<Dashboard['variables']>) => {
+              this.dialog = null;
+              this.working = { ...this.working, variables: e.detail };
+            }}
+            @cancel=${() => (this.dialog = null)}
+          ></tessera-variables-editor>`
+        : nothing}
+      ${this.dialog === 'datasources'
+        ? html`<tessera-datasource-admin .api=${this.api} @close=${() => (this.dialog = null)}></tessera-datasource-admin>`
         : nothing}
     `;
   }
