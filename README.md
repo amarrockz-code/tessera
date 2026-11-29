@@ -134,6 +134,23 @@ if (url.pathname.startsWith('/api/tessera/')) return tesseraNode(req, res);
 
 Behind a TLS proxy, set `publicOrigin`: the Origin check compares against it. Query results are cached for 30 s per datasource, query, rounded time range, variables and scope (`cache: { ttlMs }`), and identical queries running at once share one database call.
 
+### Editor API
+
+With a `WritableDashboardStore` as `store` (e.g. `postgresStore`), plus `datasourceStore` and `plugins` for datasources managed in the app, the handler also serves the editor. Every write route checks the Origin like `/query`.
+
+| Route | Permission | Does |
+| --- | --- | --- |
+| `PUT /dashboards/:uid` | `dashboard.edit` | Body `{ dashboard, expectedVersion, message? }`; 0 creates (201). Checked by `validateDashboard`, and every datasource it names must exist. A stale `expectedVersion` gets 409 with `currentVersion`. |
+| `DELETE /dashboards/:uid` | `dashboard.edit` | Deletes the dashboard and its history. |
+| `GET /dashboards/:uid/versions[/:n]` | `dashboard.edit` | Version list, newest first, or one version. Restore = PUT it back. |
+| `POST /query/adhoc` | `query.adhoc` | Body `{ datasource, targets, variables?, vars?, timeRange? }`: runs an unsaved query for preview. Values still go through `validateVariables`, scope still comes from the user, the datasource's read-only controls still apply, the rate limit counts it, and results are never cached. Audited with `adhoc: true`. |
+| `GET /datasources` | `dashboard.edit`, `query.adhoc` or `datasource.manage` | Ids, types and names, plus each plugin's schemas. Managers also see config and which secrets are set, never their values. |
+| `PUT /datasources/:id` | `datasource.manage` | Body `{ type, name, config, secrets? }`. Secret fields go in `secrets` (null clears, absent keeps). Datasources from `datasources` in code can't be edited. |
+| `DELETE /datasources/:id` | `datasource.manage` | 409 with the dashboard uids while any dashboard uses it. |
+| `POST /datasources/test` | `datasource.manage` | `{ id }` tests a datasource as configured; `{ type, config, secrets?, id? }` tests unsaved settings, filling in stored secrets. |
+
+An edited or deleted datasource is reconnected in the process that handled the edit. Other processes keep their old connection until they restart.
+
 ## Redis datasource
 
 Queries are structured, never raw commands: `{ mode: 'command' | 'keys' | 'scan' | 'info', command, key | pattern, ... }`. Every key must start with `keyPrefix` (which may contain `$__scope`); variable values in keys may only use letters, digits, `_`, `.` and `-`. `XRANGE` reads stream entries inside the dashboard time range, so BullMQ event streams chart over time.

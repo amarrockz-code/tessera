@@ -4,15 +4,20 @@ import {
   resolveTimeRange,
   roundTimeRange,
   TimeRangeError,
+  DashboardSchemaError,
+  SCHEMA_VERSION,
+  validateDashboard,
   validateVariables,
   VariableError,
   type Dashboard,
   type DataFrame,
   type Panel,
+  type Target,
+  type TimeRange,
   type VariableDef,
 } from '@tesserajs/core';
 import { SafeQueryError, type DatasourceInstance, type DatasourcePlugin, type QueryContext } from './plugin.js';
-import type { DashboardStore } from './store.js';
+import { VersionConflictError, type DashboardStore, type DatasourceStore, type WritableDashboardStore } from './store.js';
 
 export type Permission = 'dashboard.view' | 'dashboard.edit' | 'query.adhoc' | 'datasource.manage';
 
@@ -31,9 +36,15 @@ export interface ConfiguredDatasource {
 }
 
 export interface TesseraConfig {
-  /** Datasources by id; panels refer to these ids. */
-  datasources: Record<string, ConfiguredDatasource>;
+  /** Datasources fixed in code, by id; panels refer to these ids. They can't be edited through the API. */
+  datasources?: Record<string, ConfiguredDatasource>;
+  /** Dashboards. A WritableDashboardStore (e.g. @tesserajs/store-postgres) enables saving through the API. */
   store: DashboardStore;
+  /** Datasources managed through the API, secrets encrypted. Needs `plugins`. */
+  datasourceStore?: DatasourceStore;
+  /** Plugins that stored datasources may use; also listed to editors for their query forms. */
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  plugins?: Array<DatasourcePlugin<any, any>>;
   /** Returns the logged-in user, or null for 401. */
   currentUser(req: Request): Promise<TesseraUser | null> | TesseraUser | null;
   /** Role lists per permission; '*' = any logged-in user. Unset: view for all, the rest superadmin only. */
@@ -59,8 +70,12 @@ export interface TesseraConfig {
 export interface QueryEvent {
   requestId: string;
   userId: string;
+  /** Empty for ad-hoc queries. */
   dashboardUid: string;
+  /** 0 for ad-hoc queries. */
   panelId: number;
+  /** An editor's unsaved query (POST /query/adhoc). */
+  adhoc?: boolean;
   refId: string;
   datasource: string;
   durationMs: number;
@@ -76,6 +91,7 @@ const DEFAULT_PERMISSIONS: Record<Permission, string[]> = {
   'datasource.manage': ['superadmin'],
 };
 const MAX_DATA_POINTS_CAP = 5_000;
+const MAX_ADHOC_TARGETS = 10;
 
 class HttpError extends Error {
   constructor(readonly status: number, message: string) {
@@ -85,7 +101,13 @@ class HttpError extends Error {
 
 /** Framework-neutral handler on the Fetch API: Next.js route handlers use it as is; other frameworks adapt. */
 export function createTessera(config: TesseraConfig) {
-  const instances = new Map<string, DatasourceInstance<unknown>>();
+  const instances = new Map<string, Promise<DatasourceInstance<unknown>>>();
+  const fixed = config.datasources ?? {};
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const plugins = new Map<string, DatasourcePlugin<any, any>>();
+  for (const p of [...(config.plugins ?? []), ...Object.values(fixed).map((d) => d.plugin)]) {
+    if (!plugins.has(p.type)) plugins.set(p.type, p);
+  }
   const windows = new Map<string, { start: number; count: number }>();
   const perMinute = config.limits?.queriesPerMinute ?? 120;
   const base = config.basePath.replace(/\/$/, '');
@@ -109,15 +131,59 @@ export function createTessera(config: TesseraConfig) {
   const mayView = (user: TesseraUser, d: Dashboard) =>
     can(user, 'dashboard.edit') || (can(user, 'dashboard.view') && onAccessList(user, d));
 
-  function instance(id: string): DatasourceInstance<unknown> {
+  /** One live instance per datasource id, created on first use; concurrent first uses share it. */
+  function instance(id: string): Promise<DatasourceInstance<unknown>> {
     let inst = instances.get(id);
     if (!inst) {
-      const ds = config.datasources[id];
-      if (!ds) throw new SafeQueryError('Panel datasource is not configured');
-      inst = ds.plugin.create(ds.config) as DatasourceInstance<unknown>;
+      const created = (async () => {
+        const ds = fixed[id];
+        if (ds) return ds.plugin.create(ds.config) as DatasourceInstance<unknown>;
+        const stored = await config.datasourceStore?.getDatasource(id);
+        if (!stored) throw new SafeQueryError('Panel datasource is not configured');
+        const plugin = plugins.get(stored.type);
+        if (!plugin) throw new SafeQueryError(`No plugin installed for datasource type "${stored.type}"`);
+        return plugin.create({ ...stored.config, ...stored.secrets }) as DatasourceInstance<unknown>;
+      })();
+      created.catch(() => {
+        if (instances.get(id) === created) instances.delete(id);
+      });
+      inst = created;
       instances.set(id, inst);
     }
     return inst;
+  }
+
+  /** After a datasource is edited or deleted: drop its connection and cached results. */
+  async function forget(id: string) {
+    const inst = instances.get(id);
+    instances.delete(id);
+    const prefix = JSON.stringify([id]).slice(0, -1) + ',';
+    for (const key of cache.keys()) if (key.startsWith(prefix)) cache.delete(key);
+    await inst?.then((i) => i.dispose(), () => {});
+  }
+
+  async function datasourceIds(): Promise<Set<string>> {
+    const stored = (await config.datasourceStore?.listDatasources()) ?? [];
+    return new Set([...Object.keys(fixed), ...stored.map((d) => d.id)]);
+  }
+
+  /** Datasource ids a dashboard's panels and query variables use. */
+  const usedDatasources = (d: Dashboard) =>
+    new Set([...d.panels.flatMap((p) => (p.datasource ? [p.datasource] : [])), ...d.variables.flatMap((v) => (v.type === 'query' ? [v.datasource] : []))]);
+
+  function need(user: TesseraUser, ...perms: Permission[]) {
+    if (!perms.some((p) => can(user, p))) throw new HttpError(403, 'You do not have permission to do this');
+  }
+
+  function writable(): WritableDashboardStore {
+    const s = config.store as Partial<WritableDashboardStore>;
+    if (typeof s.save !== 'function') throw new HttpError(405, 'Dashboards are read-only here: the store cannot save');
+    return config.store as WritableDashboardStore;
+  }
+
+  function dsStore(): DatasourceStore {
+    if (!config.datasourceStore) throw new HttpError(405, 'Datasources are fixed in server config here');
+    return config.datasourceStore;
   }
 
   /**
@@ -138,7 +204,7 @@ export function createTessera(config: TesseraConfig) {
     if (!flight) {
       const controller = new AbortController();
       const promise = instance(dsId)
-        .query(target, { ...ctx, signal: controller.signal })
+        .then((i) => i.query(target, { ...ctx, signal: controller.signal }))
         .then((frames) => {
           if (ttlMs > 0) {
             cache.set(key, { expires: Date.now() + ttlMs, frames });
@@ -236,60 +302,137 @@ export function createTessera(config: TesseraConfig) {
 
     if (req.method === 'POST' && path === '/query') {
       rateLimit(user);
-      const body = (await req.json().catch(() => null)) as {
-        dashboardUid?: unknown; panelId?: unknown; timeRange?: { from?: unknown; to?: unknown }; vars?: unknown; maxDataPoints?: unknown;
-      } | null;
-      if (!body || typeof body.dashboardUid !== 'string' || typeof body.panelId !== 'number') {
+      const body = await readJson(req);
+      if (typeof body.dashboardUid !== 'string' || typeof body.panelId !== 'number') {
         throw new HttpError(400, 'Expected { dashboardUid, panelId, timeRange, vars }');
       }
       const d = await loadDashboard(body.dashboardUid, user);
       const panel: Panel | undefined = d.panels.find((p) => p.id === body.panelId);
       if (!panel) throw new HttpError(404, 'Panel not found');
       if (!panel.datasource) throw new HttpError(400, 'Panel has no datasource');
+      const ctx = await queryContext(body, d.time, d.variables, user, req.signal);
+      const results = await runTargets(panel.datasource, panel.targets, ctx, user, requestId, { dashboardUid: d.uid, panelId: panel.id }, true);
+      return json({ results, intervalMs: ctx.intervalMs });
+    }
 
-      const rawRange = {
-        from: typeof body.timeRange?.from === 'string' ? body.timeRange.from : d.time.from,
-        to: typeof body.timeRange?.to === 'string' ? body.timeRange.to : d.time.to,
-      };
-      const resolved = resolveTimeRange(rawRange, Date.now());
-      const inputVars = body.vars && typeof body.vars === 'object' ? (body.vars as Record<string, unknown>) : {};
-      const vars = validateVariables(d.variables, inputVars, { queryOptions: await queryOptions(d.variables, req.signal) });
-      const maxDataPoints = Math.min(
-        MAX_DATA_POINTS_CAP,
-        typeof body.maxDataPoints === 'number' && body.maxDataPoints > 0 ? Math.floor(body.maxDataPoints) : 1_000,
-      );
-      const intervalMs = calcInterval(resolved, maxDataPoints);
-      // Rounding to the interval lets "now-7d" requests a few seconds apart share a cache entry.
-      const ctx: QueryContext = {
-        timeRange: roundTimeRange(resolved, intervalMs),
-        intervalMs,
-        maxDataPoints,
-        vars,
-        scope: user.scope,
-        signal: req.signal,
-      };
-      const dsId = panel.datasource;
-      const results: Array<{ refId: string; frames?: DataFrame[]; error?: string }> = [];
-      for (const target of panel.targets) {
-        const started = Date.now();
-        const event: QueryEvent = {
-          requestId, userId: user.id, dashboardUid: d.uid, panelId: panel.id, refId: target.refId,
-          datasource: dsId, durationMs: 0, cached: false, rows: 0,
-        };
-        try {
-          const { frames, cached } = await cachedQuery(dsId, target, ctx);
-          results.push({ refId: target.refId, frames });
-          event.cached = cached;
-          event.rows = frames.reduce((n, f) => n + (f.fields[0]?.values.length ?? 0), 0);
-        } catch (err) {
-          const message = errorMessage(err, can(user, 'dashboard.edit'), requestId);
-          results.push({ refId: target.refId, error: message });
-          event.error = message;
-        }
-        event.durationMs = Date.now() - started;
-        config.onQuery?.(event);
+    // An editor's unsaved panel: the browser sends the query itself, so only query.adhoc may use it.
+    // Values still go through validateVariables, scope still comes from the user, and the datasource's
+    // read-only controls still apply. Results are never cached.
+    if (req.method === 'POST' && path === '/query/adhoc') {
+      need(user, 'query.adhoc');
+      rateLimit(user);
+      const body = await readJson(req);
+      if (typeof body.datasource !== 'string' || !Array.isArray(body.targets) || body.targets.length === 0) {
+        throw new HttpError(400, 'Expected { datasource, targets, timeRange, variables, vars }');
       }
-      return json({ results, intervalMs });
+      if (body.targets.length > MAX_ADHOC_TARGETS) throw new HttpError(400, `At most ${MAX_ADHOC_TARGETS} targets`);
+      if (!(await datasourceIds()).has(body.datasource)) throw new HttpError(400, 'Unknown datasource');
+      const time = { from: 'now-6h', to: 'now' };
+      // Check the targets and variable definitions with the same rules as a saved dashboard.
+      const d = validateDashboard({
+        uid: 'adhoc', title: 'adhoc', schemaVersion: SCHEMA_VERSION, time,
+        variables: body.variables ?? [],
+        panels: [{ id: 1, type: 'adhoc', title: '', gridPos: { x: 0, y: 0, w: 24, h: 1 }, datasource: body.datasource, targets: body.targets }],
+      });
+      await checkDatasources(d);
+      const ctx = await queryContext(body, time, d.variables, user, req.signal);
+      const results = await runTargets(body.datasource, d.panels[0]!.targets, ctx, user, requestId, { dashboardUid: '', panelId: 0, adhoc: true }, false);
+      return json({ results, intervalMs: ctx.intervalMs });
+    }
+
+    const versions = /^\/dashboards\/([A-Za-z0-9_-]+)\/versions(?:\/(\d+))?$/.exec(path);
+    if (req.method === 'GET' && versions) {
+      need(user, 'dashboard.edit');
+      const store = writable();
+      if (versions[2] === undefined) return json({ versions: await store.versions(versions[1]!) });
+      const d = await store.getVersion(versions[1]!, Number(versions[2]));
+      if (!d) throw new HttpError(404, 'Version not found');
+      return json({ dashboard: migrateDashboard(d) });
+    }
+
+    if (req.method === 'PUT' && one) {
+      need(user, 'dashboard.edit');
+      const store = writable();
+      const body = await readJson(req);
+      const { expectedVersion, message } = body;
+      if (typeof expectedVersion !== 'number') throw new HttpError(400, 'Expected { dashboard, expectedVersion }; 0 creates');
+      if (message !== undefined && (typeof message !== 'string' || message.length > 500)) throw new HttpError(400, 'message must be text up to 500 characters');
+      const d = validateDashboard(body.dashboard);
+      if (d.uid !== one[1]) throw new HttpError(400, 'Dashboard uid does not match the URL');
+      await checkDatasources(d);
+      try {
+        const saved = await store.save(d, { expectedVersion, userId: user.id, message: message as string | undefined });
+        return json({ dashboard: saved }, expectedVersion === 0 ? 201 : 200);
+      } catch (err) {
+        if (err instanceof VersionConflictError) return json({ error: err.message, currentVersion: err.currentVersion }, 409);
+        throw err;
+      }
+    }
+
+    if (req.method === 'DELETE' && one) {
+      need(user, 'dashboard.edit');
+      if (!(await writable().delete(one[1]!))) throw new HttpError(404, 'Dashboard not found');
+      return json({ deleted: true });
+    }
+
+    if (req.method === 'GET' && path === '/datasources') {
+      need(user, 'dashboard.edit', 'query.adhoc', 'datasource.manage');
+      const manage = can(user, 'datasource.manage');
+      const stored = (await config.datasourceStore?.listDatasources()) ?? [];
+      const fromConfig = Object.entries(fixed).map(([id, ds]) => ({ id, type: ds.plugin.type, name: id, source: 'config' as const }));
+      const fromStore = stored
+        .filter((ds) => !(ds.id in fixed))
+        .map((ds) => (manage ? { ...ds, source: 'store' as const } : { id: ds.id, type: ds.type, name: ds.name, source: 'store' as const }));
+      return json({
+        datasources: [...fromConfig, ...fromStore],
+        plugins: [...plugins.values()].map((p) => ({ type: p.type, configSchema: p.configSchema, querySchema: p.querySchema, secretFields: p.secretFields })),
+        canManage: manage && !!config.datasourceStore,
+      });
+    }
+
+    if (req.method === 'POST' && path === '/datasources/test') {
+      need(user, 'datasource.manage');
+      const body = await readJson(req);
+      // { id } alone tests the datasource as configured; with { type, config } it tests unsaved settings.
+      if (body.type === undefined) {
+        if (typeof body.id !== 'string' || !(await datasourceIds()).has(body.id)) throw new HttpError(404, 'Datasource not found');
+        return json(await testInstance(() => instance(body.id as string), false));
+      }
+      const { plugin, config: cfg, secrets } = checkDatasourceInput(body);
+      const stored = typeof body.id === 'string' ? await config.datasourceStore?.getDatasource(body.id) : undefined;
+      const kept = stored?.type === plugin.type ? stored.secrets : {};
+      const merged = { ...kept, ...Object.fromEntries(Object.entries(secrets).filter(([, v]) => v !== null)) };
+      for (const [f, v] of Object.entries(secrets)) if (v === null) delete (merged as Record<string, unknown>)[f];
+      return json(await testInstance(async () => plugin.create({ ...cfg, ...merged }) as DatasourceInstance<unknown>, true));
+    }
+
+    const ds = /^\/datasources\/([A-Za-z0-9_-]{1,64})$/.exec(path);
+    if (req.method === 'PUT' && ds) {
+      need(user, 'datasource.manage');
+      const store = dsStore();
+      const id = ds[1]!;
+      if (id in fixed) throw new HttpError(400, 'This datasource is set in server config and cannot be edited here');
+      const body = await readJson(req);
+      if (typeof body.name !== 'string' || !body.name.trim() || body.name.length > 200) throw new HttpError(400, 'name must be 1-200 characters');
+      const { plugin, config: cfg, secrets } = checkDatasourceInput(body);
+      // Secrets the new type doesn't have (after a type change) are dropped.
+      const before = await store.getDatasource(id);
+      for (const f of Object.keys(before?.secrets ?? {})) if (!plugin.secretFields.includes(f) && !(f in secrets)) secrets[f] = null;
+      const saved = await store.saveDatasource({ id, type: plugin.type, name: body.name, config: cfg, secrets });
+      await forget(id);
+      return json({ datasource: saved }, before ? 200 : 201);
+    }
+
+    if (req.method === 'DELETE' && ds) {
+      need(user, 'datasource.manage');
+      const store = dsStore();
+      const id = ds[1]!;
+      if (id in fixed) throw new HttpError(400, 'This datasource is set in server config and cannot be deleted here');
+      const using = (await config.store.list()).map((d) => migrateDashboard(d)).filter((d) => usedDatasources(d).has(id));
+      if (using.length) return json({ error: 'Datasource is used by dashboards', dashboards: using.map((d) => d.uid) }, 409);
+      if (!(await store.deleteDatasource(id))) throw new HttpError(404, 'Datasource not found');
+      await forget(id);
+      return json({ deleted: true });
     }
 
     throw new HttpError(404, 'Not found');
@@ -300,6 +443,104 @@ export function createTessera(config: TesseraConfig) {
     (config.onError ?? ((id, e) => console.error(`[tessera ${id}]`, e)))(requestId, err);
     // Driver errors may echo SQL or schema names: editors see them, viewers get a reference.
     return editor && err instanceof Error ? err.message : `Query failed (ref ${requestId})`;
+  }
+
+  /** Time range, interval and validated variables for one query request. */
+  async function queryContext(
+    body: Record<string, unknown>,
+    defaultTime: { from: string; to: string },
+    defs: VariableDef[],
+    user: TesseraUser,
+    signal: AbortSignal,
+  ): Promise<QueryContext> {
+    const range = (body.timeRange ?? {}) as { from?: unknown; to?: unknown };
+    const resolved: TimeRange = resolveTimeRange(
+      { from: typeof range.from === 'string' ? range.from : defaultTime.from, to: typeof range.to === 'string' ? range.to : defaultTime.to },
+      Date.now(),
+    );
+    const inputVars = body.vars && typeof body.vars === 'object' ? (body.vars as Record<string, unknown>) : {};
+    const vars = validateVariables(defs, inputVars, { queryOptions: await queryOptions(defs, signal) });
+    const maxDataPoints = Math.min(
+      MAX_DATA_POINTS_CAP,
+      typeof body.maxDataPoints === 'number' && body.maxDataPoints > 0 ? Math.floor(body.maxDataPoints) : 1_000,
+    );
+    const intervalMs = calcInterval(resolved, maxDataPoints);
+    // Rounding to the interval lets "now-7d" requests a few seconds apart share a cache entry.
+    return { timeRange: roundTimeRange(resolved, intervalMs), intervalMs, maxDataPoints, vars, scope: user.scope, signal };
+  }
+
+  async function runTargets(
+    dsId: string,
+    targets: Target[],
+    ctx: QueryContext,
+    user: TesseraUser,
+    requestId: string,
+    where: Pick<QueryEvent, 'dashboardUid' | 'panelId' | 'adhoc'>,
+    useCache: boolean,
+  ) {
+    const results: Array<{ refId: string; frames?: DataFrame[]; error?: string }> = [];
+    for (const target of targets) {
+      const started = Date.now();
+      const event: QueryEvent = { requestId, userId: user.id, ...where, refId: target.refId, datasource: dsId, durationMs: 0, cached: false, rows: 0 };
+      try {
+        const { frames, cached } = useCache
+          ? await cachedQuery(dsId, target, ctx)
+          : { frames: await (await instance(dsId)).query(target, ctx), cached: false };
+        results.push({ refId: target.refId, frames });
+        event.cached = cached;
+        event.rows = frames.reduce((n, f) => n + (f.fields[0]?.values.length ?? 0), 0);
+      } catch (err) {
+        // Ad-hoc users wrote the query, so they see driver errors like editors do.
+        const message = errorMessage(err, where.adhoc === true || can(user, 'dashboard.edit'), requestId);
+        results.push({ refId: target.refId, error: message });
+        event.error = message;
+      }
+      event.durationMs = Date.now() - started;
+      config.onQuery?.(event);
+    }
+    return results;
+  }
+
+  /** Every datasource a dashboard names must exist, so a typo fails at save time rather than for viewers. */
+  async function checkDatasources(d: Dashboard) {
+    const known = await datasourceIds();
+    for (const id of usedDatasources(d)) {
+      if (!known.has(id)) throw new HttpError(400, `Unknown datasource "${id}"`);
+    }
+  }
+
+  /** Splits a datasource body into plugin config and secrets by the plugin's secretFields. */
+  function checkDatasourceInput(body: Record<string, unknown>) {
+    const plugin = typeof body.type === 'string' ? plugins.get(body.type) : undefined;
+    if (!plugin) throw new HttpError(400, `Unknown datasource type; installed: ${[...plugins.keys()].join(', ') || 'none'}`);
+    const cfg = body.config;
+    if (!cfg || typeof cfg !== 'object' || Array.isArray(cfg)) throw new HttpError(400, 'config must be an object');
+    for (const f of plugin.secretFields) {
+      if (f in cfg) throw new HttpError(400, `Send "${f}" in secrets, not config`);
+    }
+    const secrets: Record<string, string | null> = {};
+    if (body.secrets !== undefined) {
+      if (!body.secrets || typeof body.secrets !== 'object' || Array.isArray(body.secrets)) throw new HttpError(400, 'secrets must be an object');
+      for (const [f, v] of Object.entries(body.secrets)) {
+        if (!plugin.secretFields.includes(f)) throw new HttpError(400, `"${f}" is not a secret field of ${plugin.type}`);
+        if (v !== null && typeof v !== 'string') throw new HttpError(400, `Secret "${f}" must be text or null`);
+        secrets[f] = v as string | null;
+      }
+    }
+    return { plugin, config: cfg as Record<string, unknown>, secrets };
+  }
+
+  /** Errors here go to datasource admins, who set the connection details, so they see the message. */
+  async function testInstance(make: () => Promise<DatasourceInstance<unknown>>, throwaway: boolean) {
+    let inst: DatasourceInstance<unknown> | undefined;
+    try {
+      inst = await make();
+      return await inst.testConnection();
+    } catch (err) {
+      return { ok: false, message: err instanceof Error ? err.message : 'Connection failed' };
+    } finally {
+      if (throwaway) await inst?.dispose().catch(() => {});
+    }
   }
 
   async function handle(req: Request): Promise<Response> {
@@ -318,7 +559,7 @@ export function createTessera(config: TesseraConfig) {
       return await route(req, user, url.pathname.slice(base.length) || '/', requestId);
     } catch (err) {
       if (err instanceof HttpError) return json({ error: err.message }, err.status);
-      if (err instanceof VariableError || err instanceof TimeRangeError) return json({ error: err.message }, 400);
+      if (err instanceof VariableError || err instanceof TimeRangeError || err instanceof DashboardSchemaError) return json({ error: err.message }, 400);
       if (err instanceof SafeQueryError) return json({ error: err.message }, 400);
       (config.onError ?? ((id, e) => console.error(`[tessera ${id}]`, e)))(requestId, err);
       return json({ error: `Server error (ref ${requestId})` }, 500);
@@ -326,7 +567,7 @@ export function createTessera(config: TesseraConfig) {
   }
 
   async function dispose() {
-    await Promise.all([...instances.values()].map((i) => i.dispose()));
+    await Promise.all([...instances.values()].map((p) => p.then((i) => i.dispose(), () => {})));
     instances.clear();
     cache.clear();
   }
@@ -349,6 +590,12 @@ function stableJson(v: unknown): string {
       ? Object.fromEntries(Object.entries(val as Record<string, unknown>).sort(([a], [b]) => (a < b ? -1 : 1)))
       : val,
   );
+}
+
+async function readJson(req: Request): Promise<Record<string, unknown>> {
+  const body: unknown = await req.json().catch(() => null);
+  if (!body || typeof body !== 'object' || Array.isArray(body)) throw new HttpError(400, 'Expected a JSON object');
+  return body as Record<string, unknown>;
 }
 
 function json(body: unknown, status = 200): Response {
