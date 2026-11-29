@@ -216,6 +216,20 @@ describe.skipIf(!ready)('<tessera-dashboard> in a browser', () => {
     await page.close();
   });
 
+  it('fits a phone with a wide host gap (23 gaps of 20px are wider than the screen)', async () => {
+    for (const width of [320, 390]) {
+      const page = await open(width);
+      await page.addStyleTag({ content: ':root { --tessera-gap: 20px }' });
+      await page.waitForTimeout(200);
+      expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+      const [p1, p2, p3] = await boxes(page);
+      expect(p1!.y).toBe(p2!.y);
+      expect(p2!.x - (p1!.x + p1!.w)).toBeCloseTo(20, 0); // the host's gap is kept
+      expect(p3!.x + p3!.w).toBeLessThanOrEqual(width);
+      await page.close();
+    }
+  });
+
   it('reflows by its own width, not the window: a narrow container in a wide window', async () => {
     const page = await open(1200);
     await page.addStyleTag({ content: 'tessera-dashboard { width: 480px }' });

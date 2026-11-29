@@ -124,8 +124,9 @@ export class TesseraDashboard extends LitElement {
     .grid { display: grid; grid-template-columns: repeat(24, minmax(0, 1fr)); grid-auto-rows: var(--tessera-row-height, 36px); gap: var(--tessera-gap, 12px); }
     .grid > tessera-panel { grid-column: var(--x) / span var(--w); grid-row: var(--y) / span var(--h); }
     /* Narrow: authored positions no longer fit. Small tiles go two per row, the rest full width,
-       in reading order. */
+       in reading order. Two columns, not 24: 23 gaps of a host's gap would overflow a phone. */
     @container (max-width: 767px) {
+      .grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
       .grid > tessera-panel { grid-column: auto / span var(--w-narrow); grid-row: auto / span var(--h); }
     }
     .error { padding: 16px; border: 1px solid var(--tessera-critical, #cf222e); border-radius: 8px; color: var(--tessera-critical, #cf222e); }
@@ -313,7 +314,7 @@ export class TesseraDashboard extends LitElement {
       ${keyed(d.uid, html`<div class="grid">
         ${[...d.panels].sort((a, b) => a.gridPos.y - b.gridPos.y || a.gridPos.x - b.gridPos.x).map(
           (p) => html`<tessera-panel
-            style="--x: ${p.gridPos.x + 1}; --y: ${p.gridPos.y + 1}; --w: ${p.gridPos.w}; --h: ${p.gridPos.h}; --w-narrow: ${p.gridPos.w <= 6 ? 12 : 24}"
+            style="--x: ${p.gridPos.x + 1}; --y: ${p.gridPos.y + 1}; --w: ${p.gridPos.w}; --h: ${p.gridPos.h}; --w-narrow: ${p.gridPos.w <= 6 ? 1 : 2}"
             .api=${this.api}
             .dashboardUid=${d.uid}
             .panel=${p}
