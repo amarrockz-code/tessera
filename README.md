@@ -15,8 +15,29 @@ Embeddable dashboard SDK: a Web Component plus a server-side query router that h
 | `@tesserajs/datasource-mysql` | Phase 1 | MySQL 8 plugin: read-only session, `max_execution_time`, row cap, `KILL QUERY` on abort, SELECT-only grant check. |
 | `@tesserajs/datasource-redis` | Phase 1 | Redis plugin: read-command allowlist, key-prefix scope, capped scans and rows, ACL write check. |
 | `@tesserajs/datasource-prometheus` | Phase 1 | Prometheus plugin: range/instant/label-values queries, escaped variables, range, step and series limits. |
+| `@tesserajs/store-postgres` | Phase 2 | Dashboards with version history and stale-save refusal, datasources with encrypted secrets, `tessera migrate` CLI. |
 
-The editor (dashboard CRUD, ad-hoc queries, datasource management) and the Postgres store are Phase 2 (see `progress.md`).
+The editor (dashboard CRUD routes, ad-hoc queries, datasource management UI) is Phase 2, in progress (see `progress.md`).
+
+## Postgres store
+
+```sh
+npx tessera gen-key                       # once; keep it like any other secret
+export TESSERA_STORE_URL=postgres://tessera_store:...@localhost/app
+export TESSERA_SECRET_KEYS="k1:<key>"     # current key first
+npx tessera migrate                       # creates schema "tessera"; --schema to change
+```
+
+```ts
+import { createKeyring } from '@tesserajs/server';
+import { postgresStore } from '@tesserajs/store-postgres';
+
+const store = postgresStore({ connectionString: process.env.TESSERA_STORE_URL, keyring: createKeyring(process.env.TESSERA_SECRET_KEYS!) });
+```
+
+The store's role reads and writes the `tessera` schema only. Keep it separate from the read-only role datasources query with. `save` needs the version the editor started from (`expectedVersion`, 0 to create). A mismatch throws `VersionConflictError` instead of overwriting. Every save is kept in `dashboard_versions`.
+
+Datasource secrets (the plugin's `secretFields`) are sealed with AES-256-GCM, bound to the datasource id and field, and tagged with the key id. To rotate keys: put the new key first (`TESSERA_SECRET_KEYS="k2:<new>,k1:<old>"`), run `npx tessera rotate-keys`, then drop `k1`.
 
 ## Demo
 

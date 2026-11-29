@@ -39,4 +39,5 @@
 
 ## Phase 2: editor
 - [ ] server: dashboard CRUD, versions, /query/adhoc, datasource CRUD {priority: medium, status: pending}
-- [ ] server: Postgres store + `tessera migrate`, secret encryption with key ids {priority: high, status: pending}
+- [x] server: Postgres store + `tessera migrate`, secret encryption with key ids (`@tesserajs/store-postgres`; `WritableDashboardStore`/`DatasourceStore` contracts and `createKeyring` in server; live tests in throwaway schemas) {priority: high, status: done}
+- [ ] Publish `@tesserajs/store-postgres` once by hand (`npm publish` from packages/store-postgres after build), then `npm trust github` it so later releases go through the workflow {priority: medium, status: pending}
