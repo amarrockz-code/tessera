@@ -429,4 +429,15 @@ describe.skipIf(!ready)('themes and editor in a browser', () => {
     expect(await store.get(uid)).toMatchObject({ title: 'Fresh one', version: 1, panels: [], access: { viewers: [{ role: 'viewer' }] } });
     await p.close();
   });
+
+  it('keeps editor dialogs opaque when the host makes the dashboard background transparent', async () => {
+    const head = encodeURIComponent('<style>tessera-dashboard { --tessera-bg: transparent; --tessera-padding: 0 }</style>');
+    const p = await open(`?head=${head}`);
+    expect(await p.locator('tessera-dashboard').evaluate((el) => getComputedStyle(el).backgroundColor)).toBe('rgba(0, 0, 0, 0)');
+    await startEditing(p);
+    await editor(p).getByRole('button', { name: /^Variables/ }).click();
+    const bg = await dialog(p, 'Variables').evaluate((el) => getComputedStyle(el).backgroundColor);
+    expect(bg).toBe('rgb(233, 237, 244)');
+    await p.close();
+  });
 });
