@@ -12,6 +12,7 @@ import {
   type VariableDef,
 } from '@tesserajs/core';
 import { SafeQueryError, type DatasourceInstance, type DatasourcePlugin, type QueryContext } from './plugin.js';
+import type { DashboardStore } from './store.js';
 
 export type Permission = 'dashboard.view' | 'dashboard.edit' | 'query.adhoc' | 'datasource.manage';
 
@@ -21,11 +22,6 @@ export interface TesseraUser {
   groups?: string[];
   /** Exposed to queries as $__scope (e.g. tenant id). Never taken from the browser. */
   scope?: string | number;
-}
-
-export interface DashboardStore {
-  list(): Promise<Dashboard[]>;
-  get(uid: string): Promise<Dashboard | undefined>;
 }
 
 export interface ConfiguredDatasource {
@@ -338,7 +334,7 @@ export function createTessera(config: TesseraConfig) {
   return { handle, dispose };
 }
 
-/** Dashboards kept in memory, e.g. loaded from JSON files. The Postgres store comes later. */
+/** Dashboards kept in memory, e.g. loaded from JSON files. For saving, see @tesserajs/store-postgres. */
 export function memoryStore(dashboards: Dashboard[]): DashboardStore {
   return {
     list: async () => dashboards,
