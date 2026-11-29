@@ -53,4 +53,5 @@
 - [ ] editor: dashboard settings without JSON (access list / viewers, default time range, delete dashboard) {priority: low, status: pending}
 - [ ] editor: renaming a variable could offer to rewrite `$old` in the dashboard's queries {priority: low, status: pending}
 - [x] server: Postgres store + `tessera migrate`, secret encryption with key ids (`@tesserajs/store-postgres`; `WritableDashboardStore`/`DatasourceStore` contracts and `createKeyring` in server; live tests in throwaway schemas) {priority: high, status: done}
-- [ ] Publish `@tesserajs/store-postgres` once by hand (`npm publish` from packages/store-postgres after build), then `npm trust github` it so later releases go through the workflow {priority: medium, status: pending}
+- [x] Publish `@tesserajs/store-postgres` once by hand (0.1.0, done 2026-11-29; it has `workspace:*` deps, so 0.1.1 comes from the workflow) {priority: medium, status: done}
+- [ ] `npm trust github @tesserajs/store-postgres --repo amarrockz-code/tessera --file release.yml`, then release 0.1.1 and `npm deprecate @tesserajs/store-postgres@0.1.0` {priority: high, status: pending}

@@ -266,7 +266,7 @@ CI (`.github/workflows/ci.yml`) runs `pnpm check` on every push and pull request
 
 1. In the change's pull request, run `pnpm changeset`, pick the packages and the bump (patch, minor, major) and write one line for the changelog. Commit the generated `.changeset/*.md`.
 2. After it merges, the Release workflow opens a "Version Packages" pull request that bumps versions and writes the changelogs.
-3. Merging that pull request publishes the changed packages to npm with provenance, through npm trusted publishing: no npm token is stored. Each package trusts `.github/workflows/release.yml` (`npm trust github <package> --repo amarrockz-code/tessera --file release.yml --allow-publish`), so a new package needs that once after its first publish.
+3. Merging that pull request publishes the changed packages to npm with provenance, through npm trusted publishing: no npm token is stored. Each package trusts `.github/workflows/release.yml` (`npm trust github <package> --repo amarrockz-code/tessera --file release.yml`), so a new package needs that once after its first publish. Do that first publish with `pnpm publish --no-provenance` from the package folder (plain `npm publish` keeps `workspace:*` dependencies, which nobody can install).
 
 While on 0.x, a minor bump may break the API.
 
