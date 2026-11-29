@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import type { ResolvedVariable } from '@tessera/core';
+import type { ResolvedVariable } from '@tesserajs/core';
 import { interpolateSql, mysqlDialect, postgresDialect, SqlTemplateError } from './sql.js';
 
 const from = Date.UTC(2026, 10, 27, 0, 0, 0);

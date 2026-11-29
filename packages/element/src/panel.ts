@@ -1,6 +1,6 @@
 import { LitElement, css, html, type PropertyValues } from 'lit';
-import type { DataFrame, Panel } from '@tessera/core';
-import { loadRenderer, readTheme, type PanelRenderer } from '@tessera/viz';
+import type { DataFrame, Panel } from '@tesserajs/core';
+import { loadRenderer, readTheme, type PanelRenderer } from '@tesserajs/viz';
 
 interface QueryResponse {
   results?: Array<{ refId: string; frames?: DataFrame[]; error?: string }>;

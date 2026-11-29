@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import type { Dashboard, DataFrame } from '@tessera/core';
+import type { Dashboard, DataFrame } from '@tesserajs/core';
 import { createTessera, memoryStore, type QueryEvent, type TesseraConfig, type TesseraUser } from './handler.js';
 import { SafeQueryError, type DatasourcePlugin, type QueryContext } from './plugin.js';
 

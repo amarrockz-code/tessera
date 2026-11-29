@@ -3,7 +3,8 @@
 ## Phase 0: repo
 - [x] pnpm monorepo, tsup builds (ESM + CJS + d.ts), vitest, size-limit, changesets {priority: high, status: done}
 - [x] Verify packed packages install and import (ESM and CJS) outside the repo {priority: high, status: done}
-- [ ] Choose registry and add a CI pipeline before the SMART rollout {priority: low, status: pending}
+- [x] Registry: public npm, org `tesserajs` (packages renamed to `@tesserajs/*`); CI runs `pnpm check` with native services; Changesets release workflow publishes with `NPM_TOKEN` {priority: low, status: done}
+- [ ] Switch npm publishing to trusted publishing (OIDC) after the first release, then delete the `NPM_TOKEN` secret (granular write tokens expire in about 90 days) {priority: medium, status: pending}
 
 ## Phase 1: viewer in myrooots admin
 - [x] core: dashboard model, schemaVersion migrations, time ranges, intervals, variable validation {priority: high, status: done}
@@ -23,15 +24,15 @@
 - [x] viz: time series, bar, pie, stat, table; one lazy chunk each; theme from CSS variables {priority: high, status: done}
 - [x] viz: gauge (SVG, no ECharts) and heatmap (long or per-series layout) panels; time series colours across frames {priority: low, status: done}
 - [x] Bundle budgets enforced in `pnpm size` (scripts/bundle-budget.mjs): element 12 KB, no-ECharts panels 15 KB, line+bar 204 KB gz {priority: medium, status: done}
-- [ ] Decide on the 150 KB line+bar target: ECharts' shared core alone is ~165 KB gz, so meeting it means a lighter chart library for time series and bar (deferring tooltip/legend only reaches ~180 KB) {priority: medium, status: pending}
+- [x] Bundle target for line+bar: accept ~200 KB gz (decided 2026-11-29). 150 KB is not reachable with ECharts, whose shared core alone is ~165 KB gz; limits stay in scripts/bundle-budget.mjs {priority: medium, status: done}
 - [x] element: tessera-dashboard / tessera-panel (24-col grid, lazy panels, variables, time picker, re-theme without refetch) {priority: high, status: done}
 - [x] apps/demo: local host on :3100 over myrooots_dev (`pnpm demo`) {priority: high, status: done}
 - [x] react: `<TesseraDashboard>` for React 18/19, server-render safe ("use client", lazy element import) {priority: medium, status: done}
 - [x] myrooots admin: Dashboards tab (site traffic, family overview) via `nodeHandler`, loaded from TESSERA_DIR at runtime so CI/prod deploys are unaffected; admin theme mapped onto --tessera-* {priority: high, status: done}
-- [ ] myrooots admin in production: needs a real package source (registry or vendored build) instead of TESSERA_DIR, and TESSERA_PUBLIC_ORIGIN behind nginx; blocked on the registry choice (Phase 0) {priority: medium, status: pending}
+- [ ] myrooots admin in production: switch admin/tessera.ts from TESSERA_DIR to the published `@tesserajs/*` packages once 0.1.0 is on npm, and set TESSERA_PUBLIC_ORIGIN behind nginx {priority: medium, status: pending}
 - [x] element: multi-value variables as a checkbox dropdown (applies on close, search over 8 options); grid reflows below 767px of its own width (container query); compact pie legend {priority: high, status: done}
 - [x] element: browser tests in Chromium via playwright-core (dropdown, search, apply-once, reflow by own width) {priority: medium, status: done}
-- [x] element: standalone browser build (`@tessera/element/browser/tessera.js`) for hosts with no build step {priority: high, status: done}
+- [x] element: standalone browser build (`@tesserajs/element/browser/tessera.js`) for hosts with no build step {priority: high, status: done}
 - [x] SQL: `$__timeFrom` / `$__timeTo` macros (typed bound timestamps) for gap-filled time series {priority: medium, status: done}
 - [x] Security: cross-tenant end-to-end test through the real handler on live Postgres, MySQL, Redis and Prometheus (scope from user only, cache/in-flight isolation, injection as data, unscoped users refused) {priority: high, status: done}
 - [x] apps/demo: MySQL shop and Prometheus self-monitoring dashboards; local MySQL on :3106 and Prometheus on :3107 (user-space installs under ~/.local/opt) {priority: medium, status: done}

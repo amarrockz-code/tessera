@@ -5,7 +5,7 @@ import 'echarts/lib/component/gridSimple';
 import 'echarts/lib/component/legendScroll';
 import 'echarts/lib/component/tooltip';
 import { CanvasRenderer } from 'echarts/renderers';
-import type { DataFrame, Field } from '@tessera/core';
+import type { DataFrame, Field } from '@tesserajs/core';
 import type { Theme } from './theme.js';
 import type { PanelRenderer } from './types.js';
 

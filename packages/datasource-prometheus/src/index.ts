@@ -1,5 +1,5 @@
-import type { DataFrame, Field } from '@tessera/core';
-import { SafeQueryError, type DatasourceInstance, type DatasourcePlugin, type QueryContext, type TestResult } from '@tessera/server';
+import type { DataFrame, Field } from '@tesserajs/core';
+import { SafeQueryError, type DatasourceInstance, type DatasourcePlugin, type QueryContext, type TestResult } from '@tesserajs/server';
 
 export interface PrometheusConfig {
   /** Base URL, e.g. http://prometheus:9090 or https://mimir.example.com/prometheus. */

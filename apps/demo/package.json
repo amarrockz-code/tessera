@@ -1,5 +1,5 @@
 {
-  "name": "@tessera/demo",
+  "name": "@tesserajs/demo",
   "private": true,
   "type": "module",
   "description": "Local demo host: mounts the Tessera handler and shows dashboards over myrooots (Postgres) WA-faq queue (Redis), a seeded MySQL shop and the local Prometheus, read-only.",
@@ -7,11 +7,11 @@
     "start": "node server.mjs"
   },
   "dependencies": {
-    "@tessera/datasource-postgres": "workspace:*",
-    "@tessera/element": "workspace:*",
-    "@tessera/server": "workspace:*",
-    "@tessera/datasource-redis": "workspace:*",
-    "@tessera/datasource-mysql": "workspace:*",
-    "@tessera/datasource-prometheus": "workspace:*"
+    "@tesserajs/datasource-postgres": "workspace:*",
+    "@tesserajs/element": "workspace:*",
+    "@tesserajs/server": "workspace:*",
+    "@tesserajs/datasource-redis": "workspace:*",
+    "@tesserajs/datasource-mysql": "workspace:*",
+    "@tesserajs/datasource-prometheus": "workspace:*"
   }
 }

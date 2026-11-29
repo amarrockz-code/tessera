@@ -5,11 +5,11 @@ import { readFile, readdir } from 'node:fs/promises';
 import { existsSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { createTessera, memoryStore, nodeHandler } from '@tessera/server';
-import postgres from '@tessera/datasource-postgres';
-import redis from '@tessera/datasource-redis';
-import mysql from '@tessera/datasource-mysql';
-import prometheus from '@tessera/datasource-prometheus';
+import { createTessera, memoryStore, nodeHandler } from '@tesserajs/server';
+import postgres from '@tesserajs/datasource-postgres';
+import redis from '@tesserajs/datasource-redis';
+import mysql from '@tesserajs/datasource-mysql';
+import prometheus from '@tesserajs/datasource-prometheus';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const envFile = path.join(here, '../../.env');
@@ -82,7 +82,7 @@ const tessera = createTessera({
 const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.json': 'application/json' };
 const publicDir = path.join(here, 'public');
 // The element's standalone browser build, served at /assets/.
-const assetsDir = path.dirname(fileURLToPath(import.meta.resolve('@tessera/element/browser/tessera.js')));
+const assetsDir = path.dirname(fileURLToPath(import.meta.resolve('@tesserajs/element/browser/tessera.js')));
 
 const tesseraNode = nodeHandler(tessera);
 

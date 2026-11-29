@@ -6,8 +6,8 @@ import { fileURLToPath } from 'node:url';
 import type { AddressInfo } from 'node:net';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { chromium, type Browser, type Page } from 'playwright-core';
-import type { Dashboard, Panel } from '@tessera/core';
-import { createTessera, memoryStore, nodeHandler, type DatasourcePlugin } from '@tessera/server';
+import type { Dashboard, Panel } from '@tesserajs/core';
+import { createTessera, memoryStore, nodeHandler, type DatasourcePlugin } from '@tesserajs/server';
 
 /**
  * <tessera-dashboard> in a real browser: the multi-value dropdown and the narrow-width reflow.

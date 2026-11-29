@@ -1,12 +1,12 @@
 import { Redis } from 'ioredis';
-import type { DataFrame, Field } from '@tessera/core';
+import type { DataFrame, Field } from '@tesserajs/core';
 import {
   SafeQueryError,
   type DatasourceInstance,
   type DatasourcePlugin,
   type QueryContext,
   type TestResult,
-} from '@tessera/server';
+} from '@tesserajs/server';
 
 export interface RedisConfig {
   /** redis://user:password@host:6379/0. Use an ACL user limited to read commands and the key prefix. */

@@ -1,10 +1,10 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import type { Dashboard, Panel } from '@tessera/core';
-import { createTessera, memoryStore, type ConfiguredDatasource, type TesseraUser } from '@tessera/server';
-import postgres from '@tessera/datasource-postgres';
-import mysql from '@tessera/datasource-mysql';
-import redis from '@tessera/datasource-redis';
-import prometheus from '@tessera/datasource-prometheus';
+import type { Dashboard, Panel } from '@tesserajs/core';
+import { createTessera, memoryStore, type ConfiguredDatasource, type TesseraUser } from '@tesserajs/server';
+import postgres from '@tesserajs/datasource-postgres';
+import mysql from '@tesserajs/datasource-mysql';
+import redis from '@tesserajs/datasource-redis';
+import prometheus from '@tesserajs/datasource-prometheus';
 
 /**
  * Cross-tenant isolation, end to end: a browser-shaped request goes through the real

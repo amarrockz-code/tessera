@@ -1,4 +1,4 @@
-import type { DataFrame, ResolvedVariable, TimeRange } from '@tessera/core';
+import type { DataFrame, ResolvedVariable, TimeRange } from '@tesserajs/core';
 
 /** Loose JSON Schema object; drives the editor's config and query forms. */
 export type JSONSchema = Record<string, unknown>;

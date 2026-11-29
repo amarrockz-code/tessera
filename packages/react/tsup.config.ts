@@ -6,7 +6,7 @@ export default defineConfig({
   dts: true,
   clean: true,
   target: 'es2019',
-  external: ['react', '@tessera/element'],
+  external: ['react', '@tesserajs/element'],
   // Next.js App Router: the wrapper uses effects, so it is a client component.
   banner: { js: '"use client";' },
 });

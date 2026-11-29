@@ -1,4 +1,4 @@
-import type { DataFrame } from '@tessera/core';
+import type { DataFrame } from '@tesserajs/core';
 import type { Theme } from './theme.js';
 
 export interface PanelView {

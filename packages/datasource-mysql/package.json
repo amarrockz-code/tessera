@@ -1,7 +1,21 @@
 {
-  "name": "@tessera/datasource-mysql",
+  "name": "@tesserajs/datasource-mysql",
   "version": "0.0.0",
   "description": "MySQL datasource for Tessera: read-only session, MAX_EXECUTION_TIME, row cap.",
+  "keywords": [
+    "tessera",
+    "dashboard",
+    "datasource",
+    "mysql"
+  ],
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/amarrockz-code/tessera.git",
+    "directory": "packages/datasource-mysql"
+  },
+  "homepage": "https://github.com/amarrockz-code/tessera#readme",
+  "bugs": "https://github.com/amarrockz-code/tessera/issues",
   "type": "module",
   "main": "./dist/index.cjs",
   "module": "./dist/index.js",
@@ -27,8 +41,12 @@
     "typecheck": "tsc -p tsconfig.json"
   },
   "dependencies": {
-    "@tessera/core": "workspace:*",
-    "@tessera/server": "workspace:*",
+    "@tesserajs/core": "workspace:*",
+    "@tesserajs/server": "workspace:*",
     "mysql2": "^3.24.6"
+  },
+  "publishConfig": {
+    "access": "public",
+    "provenance": true
   }
 }

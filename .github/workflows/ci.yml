@@ -1,0 +1,62 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-24.04
+    env:
+      # Throwaway credentials for databases that exist only on this runner.
+      TESSERA_TEST_PG_URL: postgres://tessera:ci-pass@localhost:5432/tessera_test
+      TESSERA_TEST_MYSQL_URL: mysql://tessera_ro:ci-pass@127.0.0.1:3306/tessera_test
+      TESSERA_TEST_MYSQL_RW_URL: mysql://tessera_rw:ci-pass@127.0.0.1:3306/tessera_test
+      TESSERA_TEST_REDIS_URL: redis://localhost:6379/15
+      TESSERA_TEST_PROM_URL: http://127.0.0.1:9090
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+
+      # Native services on the runner (no containers).
+      - name: Postgres
+        run: |
+          sudo systemctl start postgresql.service
+          sudo -u postgres psql -v ON_ERROR_STOP=1 -c "CREATE ROLE tessera LOGIN PASSWORD 'ci-pass'" -c "CREATE DATABASE tessera_test OWNER tessera"
+      - name: MySQL
+        run: |
+          sudo systemctl start mysql.service
+          mysql -uroot -proot -e "
+            SET GLOBAL log_bin_trust_function_creators = 1;
+            CREATE DATABASE tessera_test;
+            CREATE USER 'tessera_ro'@'%' IDENTIFIED BY 'ci-pass';
+            GRANT SELECT ON tessera_test.* TO 'tessera_ro'@'%';
+            CREATE USER 'tessera_rw'@'%' IDENTIFIED BY 'ci-pass';
+            GRANT ALL ON tessera_test.* TO 'tessera_rw'@'%';"
+      - name: Redis
+        run: sudo apt-get install -y redis-server
+      - name: Prometheus
+        run: |
+          curl -sSL https://github.com/prometheus/prometheus/releases/download/v3.16.0/prometheus-3.16.0.linux-amd64.tar.gz | tar xz
+          printf 'global:\n  scrape_interval: 5s\nscrape_configs:\n  - job_name: prometheus\n    static_configs:\n      - targets: ["127.0.0.1:9090"]\n' > prom.yml
+          ./prometheus-3.16.0.linux-amd64/prometheus --config.file=prom.yml --storage.tsdb.path=prom-data --web.listen-address=127.0.0.1:9090 > prom.log 2>&1 &
+      - name: Chromium
+        run: pnpm exec playwright-core install --with-deps chromium
+      - name: Wait for the first Prometheus scrape
+        run: |
+          for i in $(seq 30); do
+            curl -s 'http://127.0.0.1:9090/api/v1/query?query=up' | grep -q '"job":"prometheus"' && exit 0
+            sleep 2
+          done
+          cat prom.log; exit 1
+
+      - run: pnpm check

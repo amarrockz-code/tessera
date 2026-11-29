@@ -10,7 +10,7 @@ import {
   type DataFrame,
   type Panel,
   type VariableDef,
-} from '@tessera/core';
+} from '@tesserajs/core';
 import { SafeQueryError, type DatasourceInstance, type DatasourcePlugin, type QueryContext } from './plugin.js';
 
 export type Permission = 'dashboard.view' | 'dashboard.edit' | 'query.adhoc' | 'datasource.manage';
