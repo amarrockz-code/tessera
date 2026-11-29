@@ -47,22 +47,22 @@ importers:
 
   apps/demo:
     dependencies:
-      '@tessera/datasource-mysql':
+      '@tesserajs/datasource-mysql':
         specifier: workspace:*
         version: link:../../packages/datasource-mysql
-      '@tessera/datasource-postgres':
+      '@tesserajs/datasource-postgres':
         specifier: workspace:*
         version: link:../../packages/datasource-postgres
-      '@tessera/datasource-prometheus':
+      '@tesserajs/datasource-prometheus':
         specifier: workspace:*
         version: link:../../packages/datasource-prometheus
-      '@tessera/datasource-redis':
+      '@tesserajs/datasource-redis':
         specifier: workspace:*
         version: link:../../packages/datasource-redis
-      '@tessera/element':
+      '@tesserajs/element':
         specifier: workspace:*
         version: link:../../packages/element
-      '@tessera/server':
+      '@tesserajs/server':
         specifier: workspace:*
         version: link:../../packages/server
 
@@ -70,10 +70,10 @@ importers:
 
   packages/datasource-mysql:
     dependencies:
-      '@tessera/core':
+      '@tesserajs/core':
         specifier: workspace:*
         version: link:../core
-      '@tessera/server':
+      '@tesserajs/server':
         specifier: workspace:*
         version: link:../server
       mysql2:
@@ -82,10 +82,10 @@ importers:
 
   packages/datasource-postgres:
     dependencies:
-      '@tessera/core':
+      '@tesserajs/core':
         specifier: workspace:*
         version: link:../core
-      '@tessera/server':
+      '@tesserajs/server':
         specifier: workspace:*
         version: link:../server
       pg:
@@ -104,19 +104,19 @@ importers:
 
   packages/datasource-prometheus:
     dependencies:
-      '@tessera/core':
+      '@tesserajs/core':
         specifier: workspace:*
         version: link:../core
-      '@tessera/server':
+      '@tesserajs/server':
         specifier: workspace:*
         version: link:../server
 
   packages/datasource-redis:
     dependencies:
-      '@tessera/core':
+      '@tesserajs/core':
         specifier: workspace:*
         version: link:../core
-      '@tessera/server':
+      '@tesserajs/server':
         specifier: workspace:*
         version: link:../server
       ioredis:
@@ -125,10 +125,10 @@ importers:
 
   packages/element:
     dependencies:
-      '@tessera/core':
+      '@tesserajs/core':
         specifier: workspace:*
         version: link:../core
-      '@tessera/viz':
+      '@tesserajs/viz':
         specifier: workspace:*
         version: link:../viz
       lit:
@@ -137,7 +137,7 @@ importers:
 
   packages/react:
     dependencies:
-      '@tessera/element':
+      '@tesserajs/element':
         specifier: workspace:*
         version: link:../element
     devDependencies:
@@ -156,13 +156,13 @@ importers:
 
   packages/server:
     dependencies:
-      '@tessera/core':
+      '@tesserajs/core':
         specifier: workspace:*
         version: link:../core
 
   packages/viz:
     dependencies:
-      '@tessera/core':
+      '@tesserajs/core':
         specifier: workspace:*
         version: link:../core
       echarts:

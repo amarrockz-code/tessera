@@ -6,15 +6,15 @@ Embeddable dashboard SDK: a Web Component plus a server-side query router that h
 
 | Package | Status | Contents |
 | --- | --- | --- |
-| `@tessera/core` | Phase 1 | Dashboard model + schema migrations, time ranges and intervals, variable validation, data frames. No DOM. |
-| `@tessera/server` | Phase 1 | `createTessera` Fetch-API handler (permissions, access lists, `/query`), plugin contract, safe SQL templating. |
-| `@tessera/viz` | Phase 1 | Panels: time series, bar, pie, heatmap (ECharts); stat, gauge, table (plain DOM/SVG, no ECharts). One lazy chunk per type. |
-| `@tessera/element` | Phase 1 | `<tessera-dashboard>` and `<tessera-panel>` (Lit). |
-| `@tessera/react` | Phase 1 | `<TesseraDashboard>` for React 18 and 19; renders on the server, upgrades in the browser. |
-| `@tessera/datasource-postgres` | Phase 1 | Postgres plugin: read-only transaction, statement timeout, row cap, cancel on abort, read-only role check. |
-| `@tessera/datasource-mysql` | Phase 1 | MySQL 8 plugin: read-only session, `max_execution_time`, row cap, `KILL QUERY` on abort, SELECT-only grant check. |
-| `@tessera/datasource-redis` | Phase 1 | Redis plugin: read-command allowlist, key-prefix scope, capped scans and rows, ACL write check. |
-| `@tessera/datasource-prometheus` | Phase 1 | Prometheus plugin: range/instant/label-values queries, escaped variables, range, step and series limits. |
+| `@tesserajs/core` | Phase 1 | Dashboard model + schema migrations, time ranges and intervals, variable validation, data frames. No DOM. |
+| `@tesserajs/server` | Phase 1 | `createTessera` Fetch-API handler (permissions, access lists, `/query`), plugin contract, safe SQL templating. |
+| `@tesserajs/viz` | Phase 1 | Panels: time series, bar, pie, heatmap (ECharts); stat, gauge, table (plain DOM/SVG, no ECharts). One lazy chunk per type. |
+| `@tesserajs/element` | Phase 1 | `<tessera-dashboard>` and `<tessera-panel>` (Lit). |
+| `@tesserajs/react` | Phase 1 | `<TesseraDashboard>` for React 18 and 19; renders on the server, upgrades in the browser. |
+| `@tesserajs/datasource-postgres` | Phase 1 | Postgres plugin: read-only transaction, statement timeout, row cap, cancel on abort, read-only role check. |
+| `@tesserajs/datasource-mysql` | Phase 1 | MySQL 8 plugin: read-only session, `max_execution_time`, row cap, `KILL QUERY` on abort, SELECT-only grant check. |
+| `@tesserajs/datasource-redis` | Phase 1 | Redis plugin: read-command allowlist, key-prefix scope, capped scans and rows, ACL write check. |
+| `@tesserajs/datasource-prometheus` | Phase 1 | Prometheus plugin: range/instant/label-values queries, escaped variables, range, step and series limits. |
 
 The editor (dashboard CRUD, ad-hoc queries, datasource management) and the Postgres store are Phase 2 (see `progress.md`).
 
@@ -90,7 +90,7 @@ The step is at least the panel interval and `minStepMs` (default 15 s), steps wi
 ## React
 
 ```tsx
-import { TesseraDashboard } from '@tessera/react';
+import { TesseraDashboard } from '@tesserajs/react';
 
 <TesseraDashboard api="/api/tessera" uid="overview" timeFrom="now-7d" vars={{ region: ['eu'] }} onTimeChange={(r) => save(r)} />
 ```
@@ -125,8 +125,8 @@ ACL SETUSER tessera on >change-me ~bull:* +@read +select +ping +client|info +acl
 
 ## Embedding the element
 
-Hosts with a bundler import `@tessera/element`. Hosts without one serve the folder
-`@tessera/element/browser/` and load `tessera.js` from it with `<script type="module">`; panel
+Hosts with a bundler import `@tesserajs/element`. Hosts without one serve the folder
+`@tesserajs/element/browser/` and load `tessera.js` from it with `<script type="module">`; panel
 types are lazy chunks next to it, so serve the whole folder.
 
 The host owns the theme through CSS custom properties, which can point at its own tokens:
@@ -146,16 +146,29 @@ LEFT JOIN events e ON $__timeGroup(e.created_at, $__interval) = b.time AND $__ti
 GROUP BY b.time ORDER BY b.time
 ```
 
-## Use from a local host app
+## Install
 
-Until a registry is chosen, pilot apps load the built packages from this checkout at runtime
-(pilot host app admin: `TESSERA_DIR=../tessera`, see its `admin/tessera.ts`). A `file:` dependency would
-break `pnpm install` wherever this repo isn't checked out next to the host, such as its CI and
-production deploys.
+The packages are published to npm under the `@tesserajs` scope:
 
-Each package ships ESM and CommonJS with type declarations (NestJS hosts load CommonJS). `@tessera/core` is built to ES2019 so older bundlers can parse it.
+```sh
+npm install @tesserajs/server @tesserajs/datasource-postgres @tesserajs/element
+```
+
+Use `@tesserajs/react` instead of `@tesserajs/element` in a React app.
+
+Each package ships ESM and CommonJS with type declarations (NestJS hosts load CommonJS). `@tesserajs/core` is built to ES2019 so older bundlers can parse it.
 
 TypeScript is pinned to 6.x: TypeScript 7 drops the JS compiler API that tsup uses to emit declarations.
+
+## Releasing
+
+CI (`.github/workflows/ci.yml`) runs `pnpm check` on every push and pull request, with Postgres, MySQL, Redis and Prometheus running natively on the runner. Releases use [Changesets](https://github.com/changesets/changesets):
+
+1. In the change's pull request, run `pnpm changeset`, pick the packages and the bump (patch, minor, major) and write one line for the changelog. Commit the generated `.changeset/*.md`.
+2. After it merges, the Release workflow opens a "Version Packages" pull request that bumps versions and writes the changelogs.
+3. Merging that pull request publishes the changed packages to npm (with provenance), using the `NPM_TOKEN` repository secret.
+
+While on 0.x, a minor bump may break the API.
 
 ## SQL templating
 

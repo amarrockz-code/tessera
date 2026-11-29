@@ -1,6 +1,6 @@
 import pg from 'pg';
 import Cursor from 'pg-cursor';
-import type { DataFrame, Field, FieldType } from '@tessera/core';
+import type { DataFrame, Field, FieldType } from '@tesserajs/core';
 import {
   interpolateSql,
   postgresDialect,
@@ -9,7 +9,7 @@ import {
   type DatasourcePlugin,
   type QueryContext,
   type TestResult,
-} from '@tessera/server';
+} from '@tesserajs/server';
 
 export interface PostgresConfig {
   host: string;

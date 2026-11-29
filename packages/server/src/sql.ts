@@ -1,4 +1,4 @@
-import { parseDuration } from '@tessera/core';
+import { parseDuration } from '@tesserajs/core';
 import { SafeQueryError, type QueryContext } from './plugin.js';
 
 /**

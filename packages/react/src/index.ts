@@ -33,7 +33,7 @@ export function TesseraDashboard({ api, uid, timeFrom, timeTo, vars, onTimeChang
   const ref = useRef<HTMLElement>(null);
 
   useEffect(() => {
-    void import('@tessera/element');
+    void import('@tesserajs/element');
   }, []);
 
   // The handler changes identity on most renders; keep the listener stable and read the latest.

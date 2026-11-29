@@ -1,4 +1,4 @@
-import type { DataFrame, Field } from '@tessera/core';
+import type { DataFrame, Field } from '@tesserajs/core';
 import { axisStyle, baseOption, mountChart } from './echarts.js';
 // Registers only this chart type and the continuous colour scale (see echarts.ts on barrel imports).
 import 'echarts/lib/chart/heatmap';

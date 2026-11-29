@@ -13,7 +13,8 @@
     "size": "size-limit && node scripts/bundle-budget.mjs",
     "changeset": "changeset",
     "check": "pnpm build && pnpm typecheck && pnpm test && pnpm size",
-    "demo": "pnpm build && node apps/demo/server.mjs"
+    "demo": "pnpm build && node apps/demo/server.mjs",
+    "release": "pnpm build && changeset publish"
   },
   "devDependencies": {
     "@changesets/cli": "^3.0.3",

@@ -1,7 +1,21 @@
 {
-  "name": "@tessera/viz",
+  "name": "@tesserajs/viz",
   "version": "0.0.0",
   "description": "Tessera panel renderers on ECharts. Each panel type is its own lazy chunk.",
+  "keywords": [
+    "tessera",
+    "charts",
+    "echarts",
+    "dashboard"
+  ],
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/amarrockz-code/tessera.git",
+    "directory": "packages/viz"
+  },
+  "homepage": "https://github.com/amarrockz-code/tessera#readme",
+  "bugs": "https://github.com/amarrockz-code/tessera/issues",
   "type": "module",
   "module": "./dist/index.js",
   "types": "./dist/index.d.ts",
@@ -20,7 +34,11 @@
     "typecheck": "tsc -p tsconfig.json"
   },
   "dependencies": {
-    "@tessera/core": "workspace:*",
+    "@tesserajs/core": "workspace:*",
     "echarts": "^6.1.0"
+  },
+  "publishConfig": {
+    "access": "public",
+    "provenance": true
   }
 }

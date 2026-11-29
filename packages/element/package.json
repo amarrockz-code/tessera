@@ -1,7 +1,22 @@
 {
-  "name": "@tessera/element",
+  "name": "@tesserajs/element",
   "version": "0.0.0",
   "description": "<tessera-dashboard> and <tessera-panel> custom elements (Lit).",
+  "keywords": [
+    "tessera",
+    "dashboard",
+    "web-components",
+    "lit",
+    "charts"
+  ],
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/amarrockz-code/tessera.git",
+    "directory": "packages/element"
+  },
+  "homepage": "https://github.com/amarrockz-code/tessera#readme",
+  "bugs": "https://github.com/amarrockz-code/tessera/issues",
   "type": "module",
   "module": "./dist/index.js",
   "types": "./dist/index.d.ts",
@@ -21,8 +36,12 @@
     "typecheck": "tsc -p tsconfig.json"
   },
   "dependencies": {
-    "@tessera/core": "workspace:*",
-    "@tessera/viz": "workspace:*",
+    "@tesserajs/core": "workspace:*",
+    "@tesserajs/viz": "workspace:*",
     "lit": "^3.3.3"
+  },
+  "publishConfig": {
+    "access": "public",
+    "provenance": true
   }
 }

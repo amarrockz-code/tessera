@@ -1,6 +1,6 @@
 import { LitElement, css, html, nothing, type PropertyValues } from 'lit';
 import { keyed } from 'lit/directives/keyed.js';
-import type { Dashboard, VariableDef } from '@tessera/core';
+import type { Dashboard, VariableDef } from '@tesserajs/core';
 
 interface DashboardResponse {
   dashboard?: Dashboard;

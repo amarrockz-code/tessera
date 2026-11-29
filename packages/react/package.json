@@ -1,7 +1,21 @@
 {
-  "name": "@tessera/react",
+  "name": "@tesserajs/react",
   "version": "0.0.0",
   "description": "React 18/19 wrapper for <tessera-dashboard>. Safe to render on the server (Next.js App Router).",
+  "keywords": [
+    "tessera",
+    "dashboard",
+    "react",
+    "nextjs"
+  ],
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/amarrockz-code/tessera.git",
+    "directory": "packages/react"
+  },
+  "homepage": "https://github.com/amarrockz-code/tessera#readme",
+  "bugs": "https://github.com/amarrockz-code/tessera/issues",
   "type": "module",
   "main": "./dist/index.cjs",
   "module": "./dist/index.js",
@@ -27,7 +41,7 @@
     "typecheck": "tsc -p tsconfig.json"
   },
   "dependencies": {
-    "@tessera/element": "workspace:*"
+    "@tesserajs/element": "workspace:*"
   },
   "peerDependencies": {
     "react": "^18.2.0 || ^19.0.0"
@@ -37,5 +51,9 @@
     "@types/react-dom": "^19.3.0",
     "react": "^19.3.1",
     "react-dom": "^19.3.1"
+  },
+  "publishConfig": {
+    "access": "public",
+    "provenance": true
   }
 }

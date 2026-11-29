@@ -1,7 +1,7 @@
 import { Redis } from 'ioredis';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import type { DataFrame, ResolvedVariable } from '@tessera/core';
-import type { QueryContext } from '@tessera/server';
+import type { DataFrame, ResolvedVariable } from '@tesserajs/core';
+import type { QueryContext } from '@tesserajs/server';
 import plugin, { expandKey, type RedisConfig, type RedisQuery } from './index.js';
 
 const ctx = (vars: Record<string, ResolvedVariable> = {}, extra: Partial<QueryContext> = {}): QueryContext => ({

@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import type { ResolvedVariable } from '@tessera/core';
-import { SafeQueryError, type QueryContext } from '@tessera/server';
+import type { ResolvedVariable } from '@tesserajs/core';
+import { SafeQueryError, type QueryContext } from '@tesserajs/server';
 import plugin, { writePrivileges, type MysqlConfig } from './index.js';
 
 /**

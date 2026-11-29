@@ -1,6 +1,6 @@
 import { afterAll, describe, expect, it } from 'vitest';
-import type { ResolvedVariable } from '@tessera/core';
-import { SafeQueryError, type QueryContext } from '@tessera/server';
+import type { ResolvedVariable } from '@tesserajs/core';
+import { SafeQueryError, type QueryContext } from '@tesserajs/server';
 import plugin, { escapeRegex, escapeString, fillSteps, interpolatePromQL, seriesName } from './index.js';
 
 const vals = (...values: string[]): ResolvedVariable => ({ kind: 'values', values, multi: values.length > 1 });

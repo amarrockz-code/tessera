@@ -7,14 +7,14 @@ export default defineConfig({
   resolve: {
     // Tests run against source, so packages don't need building first.
     alias: {
-      '@tessera/core': src('core'),
-      '@tessera/server': src('server'),
-      '@tessera/datasource-postgres': src('datasource-postgres'),
-      '@tessera/datasource-redis': src('datasource-redis'),
-      '@tessera/datasource-mysql': src('datasource-mysql'),
-      '@tessera/datasource-prometheus': src('datasource-prometheus'),
-      '@tessera/viz': src('viz'),
-      '@tessera/react': src('react'),
+      '@tesserajs/core': src('core'),
+      '@tesserajs/server': src('server'),
+      '@tesserajs/datasource-postgres': src('datasource-postgres'),
+      '@tesserajs/datasource-redis': src('datasource-redis'),
+      '@tesserajs/datasource-mysql': src('datasource-mysql'),
+      '@tesserajs/datasource-prometheus': src('datasource-prometheus'),
+      '@tesserajs/viz': src('viz'),
+      '@tesserajs/react': src('react'),
     },
   },
   test: { include: ['packages/*/src/**/*.test.ts', 'tests/**/*.test.ts'] },

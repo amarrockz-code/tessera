@@ -1,4 +1,4 @@
-import type { DataFrame, Field } from '@tessera/core';
+import type { DataFrame, Field } from '@tesserajs/core';
 import type { Theme } from './theme.js';
 import type { RendererFactory } from './types.js';
 

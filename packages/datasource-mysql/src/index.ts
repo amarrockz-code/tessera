@@ -1,5 +1,5 @@
 import mysql from 'mysql2';
-import type { DataFrame, Field, FieldType } from '@tessera/core';
+import type { DataFrame, Field, FieldType } from '@tesserajs/core';
 import {
   interpolateSql,
   mysqlDialect,
@@ -7,7 +7,7 @@ import {
   type DatasourceInstance,
   type DatasourcePlugin,
   type TestResult,
-} from '@tessera/server';
+} from '@tesserajs/server';
 
 export interface MysqlConfig {
   host: string;
