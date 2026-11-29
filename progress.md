@@ -49,9 +49,11 @@
 - [x] editor: variables editor (custom, query with options preview, textbox, identifier; checked with validateDashboard's rules); textbox variables shown in the viewer bar; a failing query variable no longer stops a dashboard opening (`variableErrors`) {priority: medium, status: done}
 - [x] editor: datasource admin (editor chunk now ~21 KB gz, budget 40 KB with the viewer; viewer 15.4 KB) (list, add/edit from configSchema, secrets write-only, test connection, delete with in-use check; config datasources read-only) {priority: medium, status: done}
 - [x] demo: Postgres store (`DEMO_STORE_URL`, tessera_dev), editor role (dashboard.edit + query.adhoc), New dashboard via `createDashboard` + `canCreate`; browser-tested {priority: medium, status: done}
-- [ ] myrooots admin pilot of the editor (done when a `dashboard.edit` role, not only superadmin, builds a dashboard without JSON) {priority: medium, status: pending}
+- [x] myrooots admin pilot of the editor: on branch `tessera-pilot` (Tessera 0.2, TESSERA_STORE_URL → postgresStore, admin login = `admin` role with dashboard.edit + query.adhoc); verified locally that it builds a dashboard with a query variable and a panel without JSON {priority: medium, status: done}
+- [ ] myrooots: set TESSERA_STORE_URL in production (a role that can create and write schema `tessera`) when rolling out the pilot {priority: medium, status: pending}
 - [ ] editor: dashboard settings without JSON (access list / viewers, default time range, delete dashboard) {priority: low, status: pending}
 - [ ] editor: renaming a variable could offer to rewrite `$old` in the dashboard's queries {priority: low, status: pending}
 - [x] server: Postgres store + `tessera migrate`, secret encryption with key ids (`@tesserajs/store-postgres`; `WritableDashboardStore`/`DatasourceStore` contracts and `createKeyring` in server; live tests in throwaway schemas) {priority: high, status: done}
 - [x] Publish `@tesserajs/store-postgres` once by hand (0.1.0, done 2026-11-29; it has `workspace:*` deps, so 0.1.1 comes from the workflow) {priority: medium, status: done}
-- [ ] `npm trust github @tesserajs/store-postgres --repo amarrockz-code/tessera --file release.yml`, then release 0.1.1 and `npm deprecate @tesserajs/store-postgres@0.1.0` {priority: high, status: pending}
+- [x] store-postgres trusted publishing set up on npmjs.com; 0.1.1 published by the workflow {priority: high, status: done}
+- [ ] `npm deprecate @tesserajs/store-postgres@0.1.0 "Broken dependencies; use 0.1.1 or later"` (needs the user's npm sign-in) {priority: medium, status: pending}
