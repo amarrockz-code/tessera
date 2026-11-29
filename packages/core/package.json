@@ -1,6 +1,6 @@
 {
   "name": "@tesserajs/core",
-  "version": "0.0.0",
+  "version": "0.1.0",
   "description": "Dashboard model, time ranges and variable validation. No DOM, no framework.",
   "keywords": [
     "tessera",
