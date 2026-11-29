@@ -2,6 +2,21 @@
 
 Embeddable dashboard SDK: a Web Component plus a server-side query router that host apps mount behind their own login. The same packages also run as a standalone dashboard app (`packages/app`, in progress).
 
+## Quick start: the dashboard app
+
+Run Tessera as its own app, with sign-in, users, folders and the editor:
+
+```sh
+# npm, on a Linux server (Node 20+, a Postgres database)
+sudo npm install -g @tesserajs/app
+tessera-app serve --env-file /etc/tessera/app.env
+
+# or Docker
+docker run -d -p 127.0.0.1:3101:3101 -e TESSERA_STORE_URL=postgres://... ghcr.io/amarrockz-code/tessera-app:0.1
+```
+
+The full guide (settings, first admin, systemd, HTTPS, backups) is in [packages/app/README.md](packages/app/README.md). To put dashboards inside your own app instead, read on.
+
 ## Packages
 
 | Package | Status | Contents |
@@ -16,7 +31,7 @@ Embeddable dashboard SDK: a Web Component plus a server-side query router that h
 | `@tesserajs/datasource-redis` | Phase 1 | Redis plugin: read-command allowlist, key-prefix scope, capped scans and rows, ACL write check. |
 | `@tesserajs/datasource-prometheus` | Phase 1 | Prometheus plugin: range/instant/label-values queries, escaped variables, range, step and series limits. |
 | `@tesserajs/store-postgres` | Phase 2 | Dashboards with version history and stale-save refusal, datasources with encrypted secrets, `tessera migrate` CLI. |
-| `@tesserajs/app` | Phase 4, not published yet | The standalone app: sign-in, users and roles, dashboards with folders, stars, search and settings, datasources. `tessera-app` CLI for serving and user admin. |
+| `@tesserajs/app` | Phase 4 | The standalone app: sign-in, users and roles, dashboards with folders, stars, search and settings, datasources. `tessera-app` CLI for serving and user admin. |
 
 The editor (Phase 2) is done. Phase 4, the standalone app, is in progress; `progress.md` has the steps.
 
@@ -305,6 +320,14 @@ CI (`.github/workflows/ci.yml`) runs `pnpm check` on every push and pull request
 1. In the change's pull request, run `pnpm changeset`, pick the packages and the bump (patch, minor, major) and write one line for the changelog. Commit the generated `.changeset/*.md`.
 2. After it merges, the Release workflow opens a "Version Packages" pull request that bumps versions and writes the changelogs.
 3. Merging that pull request publishes the changed packages to npm with provenance, through npm trusted publishing: no npm token is stored. Each package trusts `.github/workflows/release.yml` (`npm trust github <package> --repo amarrockz-code/tessera --file release.yml`), so a new package needs that once after its first publish. Do that first publish with `pnpm publish --no-provenance` from the package folder (plain `npm publish` keeps `workspace:*` dependencies, which nobody can install).
+
+**The app (`@tesserajs/app`)** is released the same way, and each npm release of it also builds the Docker image: the Release workflow calls `.github/workflows/docker.yml`, which installs that version from npm into `packages/app/docker/Dockerfile`, smoke-tests it, and pushes `ghcr.io/amarrockz-code/tessera-app` for amd64 and arm64. To rebuild an image for a version already on npm, run the "Docker image" workflow by hand with that version.
+
+Its first release needs three steps by hand, because a trusted publisher can only be added to a package that exists:
+
+1. Before merging the "Version Packages" pull request that follows the app's first merge to `main`, publish it once from an up-to-date `main`: `pnpm install && pnpm build && cd packages/app && pnpm publish --access public --no-provenance`. The workflow then skips 0.1.0, which is already on npm.
+2. On npmjs.com, `@tesserajs/app` → Settings → Trusted Publisher: GitHub Actions, repository `amarrockz-code/tessera`, workflow `release.yml`, allow publishing.
+3. Run the "Docker image" workflow by hand with version `0.1.0` (a hand publish doesn't trigger it), then on GitHub open the `tessera-app` package → Package settings → change visibility to Public.
 
 While on 0.x, a minor bump may break the API.
 

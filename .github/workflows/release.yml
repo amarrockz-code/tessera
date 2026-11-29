@@ -19,6 +19,8 @@ permissions:
 jobs:
   release:
     runs-on: ubuntu-24.04
+    outputs:
+      app-version: ${{ steps.app.outputs.version }}
     steps:
       - uses: actions/checkout@v7
       - uses: pnpm/action-setup@v6
@@ -28,8 +30,26 @@ jobs:
           cache: pnpm
       - run: pnpm install --frozen-lockfile
       - uses: changesets/action@v2
+        id: changesets
         with:
           version-script: pnpm changeset version
           publish-script: pnpm release
           pr-title: Version Packages
           commit-message: Version Packages
+
+      # The version of @tesserajs/app this run published, if any: the Docker image follows it.
+      - id: app
+        if: steps.changesets.outputs.published == 'true'
+        env:
+          PUBLISHED: ${{ steps.changesets.outputs.publishedPackages }}
+        run: echo "version=$(jq -r '.[] | select(.name == "@tesserajs/app") | .version' <<< "$PUBLISHED")" >> "$GITHUB_OUTPUT"
+
+  docker:
+    needs: release
+    if: needs.release.outputs.app-version != ''
+    permissions:
+      contents: read
+      packages: write
+    uses: ./.github/workflows/docker.yml
+    with:
+      version: ${{ needs.release.outputs.app-version }}
