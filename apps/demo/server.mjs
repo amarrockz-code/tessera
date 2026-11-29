@@ -15,7 +15,7 @@ import prometheus from '@tesserajs/datasource-prometheus';
 const here = path.dirname(fileURLToPath(import.meta.url));
 const envFile = path.join(here, '../../.env');
 if (existsSync(envFile)) process.loadEnvFile(envFile);
-if (!process.env.DEMO_PG_URL) throw new Error('Set DEMO_PG_URL in tessera/.env (a Postgres URL for the demo database)');
+if (!process.env.DEMO_PG_URL) throw new Error('Set DEMO_PG_URL in tessera/.env (the demo Postgres database; seed it with node apps/demo/seed.mjs)');
 
 const PORT = Number(process.env.PORT ?? 3100); // tessera port block 3100-3109
 const pg = new URL(process.env.DEMO_PG_URL);
@@ -64,7 +64,8 @@ const tessera = createTessera({
   // Types the datasource admin can add.
   plugins: [postgres, mysql, redis, prometheus],
   datasources: {
-    example: {
+    // Sample website visits and signups (schema web, from seed.mjs), read-only transactions.
+    web: {
       plugin: postgres,
       config: {
         host: pg.hostname,
@@ -76,7 +77,7 @@ const tessera = createTessera({
         statementTimeoutMs: 5_000,
       },
     },
-    // BullMQ-style job queues. Reads only keys under bull: through the read-command allowlist.
+    // Sample BullMQ-style job queues (from seed.mjs). Reads only keys under bull: through the read-command allowlist.
     ...(process.env.DEMO_REDIS_URL && {
       queues: { plugin: redis, config: { url: process.env.DEMO_REDIS_URL, keyPrefix: 'bull:' } },
     }),

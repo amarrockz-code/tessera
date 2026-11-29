@@ -1,6 +1,8 @@
 # CLAUDE.md
 
-Tessera: embeddable dashboard SDK (pnpm monorepo, TypeScript). `progress.md` is the live task list.
+Tessera: embeddable dashboard SDK (pnpm monorepo, TypeScript). `progress.md` is the live task list. Private development notes, if present, are in `CLAUDE.local.md` (gitignored).
+
+This repo is public. Commit messages, docs, code, comments, test data and demo data never name the maintainer's other projects or private host apps, and never link private planning documents. Say "a pilot host app" or use generic sample data instead; keep specifics in `CLAUDE.local.md`.
 
 ## Rules that matter here
 
@@ -9,12 +11,13 @@ Tessera: embeddable dashboard SDK (pnpm monorepo, TypeScript). `progress.md` is 
 - SQL datasources run every query in a read-only transaction with a statement timeout and row cap. The read-only transaction is the control (MySQL: a read-only session, since DDL commits implicitly); statement checks are a convenience.
 - Errors: throw `SafeQueryError` only for messages safe to show viewers. Driver errors may echo SQL or schema names and are shown to editors only.
 - Browser packages (`core`, later `viz`, `element`, `react`) target ES2019 and must not import Node APIs. Server packages target node20 and ship ESM + CJS.
+- `packages/app` (the standalone app) is an app, not a library: ESM only, node20, its browser UI in `src/ui` (ES2019, Lit bundled into `dist/ui`). It stays `private` until its release step. Its auth rules: no session token stored in clear (SHA-256 only), Origin check on every API POST, and every new `/api` route that changes state needs a live test.
 - TypeScript stays on 6.x until tsup supports TypeScript 7's declaration output.
 - No Docker (workspace rule). Local Postgres/Redis are native installs.
 
 ## Commands
 
-`pnpm check` = build, typecheck, tests, size budgets. Live tests need the service URLs from `.env` loaded (`set -a; . ./.env; set +a`); see README.
+`pnpm check` = build, typecheck, tests, size budgets. `pnpm demo` serves the demo on :3100; `pnpm app` serves the standalone app on :3101 with the gitignored `.env.app` (database `tessera_app_dev`). Live tests need the service URLs from `.env` loaded (`set -a; . ./.env; set +a`); see README.
 
 ## Local services (no sudo, no Docker)
 

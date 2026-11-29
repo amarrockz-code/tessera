@@ -6,11 +6,11 @@
 - [x] Registry: public npm, org `tesserajs` (packages renamed to `@tesserajs/*`); CI runs `pnpm check` with native services; Changesets release workflow publishes through npm trusted publishing (OIDC) {priority: low, status: done}
 - [x] Switched to trusted publishing: npm silently dropped publishes from the bypass-2FA token (left only `0.0.0-stage` placeholders) {priority: medium, status: done}
 
-## Phase 1: viewer in pilot host app admin
+## Phase 1: viewer in a pilot host app
 - [x] core: dashboard model, schemaVersion migrations, time ranges, intervals, variable validation {priority: high, status: done}
 - [x] server: datasource plugin contract, SafeQueryError, SQL templating for Postgres and MySQL {priority: high, status: done}
 - [x] datasource-postgres: read-only transaction, timeout, row cap, cancel, read-only role check {priority: high, status: done}
-- [x] Live Postgres tests pass (tessera_test DB, dev role; .env holds the URLs) {priority: high, status: done}
+- [x] Live Postgres tests pass (tessera_test DB; .env holds the URLs) {priority: high, status: done}
 - [ ] Create a real read-only Postgres role for Tessera (the user creates it on the production server) {priority: medium, status: pending}
 - [x] server: Fetch-API handler with permission map, access lists, viewer stripping, /query, Origin check, per-user rate limit, error redaction {priority: high, status: done}
 - [x] server: handler tests (403s, stripping, redaction, rate limit, Origin, cache isolation, cancellation) {priority: high, status: done}
@@ -26,10 +26,10 @@
 - [x] Bundle budgets enforced in `pnpm size` (scripts/bundle-budget.mjs): element 12 KB, no-ECharts panels 15 KB, line+bar 204 KB gz {priority: medium, status: done}
 - [x] Bundle target for line+bar: accept ~200 KB gz (decided 2026-11-29). 150 KB is not reachable with ECharts, whose shared core alone is ~165 KB gz; limits stay in scripts/bundle-budget.mjs {priority: medium, status: done}
 - [x] element: tessera-dashboard / tessera-panel (24-col grid, lazy panels, variables, time picker, re-theme without refetch) {priority: high, status: done}
-- [x] apps/demo: local host on :3100 over the demo database (`pnpm demo`) {priority: high, status: done}
+- [x] apps/demo: local host on :3100 over sample data (`pnpm demo`) {priority: high, status: done}
 - [x] react: `<TesseraDashboard>` for React 18/19, server-render safe ("use client", lazy element import) {priority: medium, status: done}
-- [x] pilot host app admin: Dashboards tab (site traffic, family overview) via `nodeHandler`, loaded from TESSERA_DIR at runtime so CI/prod deploys are unaffected; admin theme mapped onto --tessera-* {priority: high, status: done}
-- [ ] pilot host app admin in production: code ready on pilot host app branch `tessera-pilot` (uses @tesserajs/* 0.1.0, off unless TESSERA_DASHBOARDS=1). To roll out: merge to release, then on the VPS set TESSERA_DASHBOARDS=1, TESSERA_PUBLIC_ORIGIN=https://admin.example.com and ideally TESSERA_DATABASE_URL (read-only role) {priority: medium, status: pending}
+- [x] Pilot host app (private): an admin Dashboards tab via `nodeHandler`, host theme mapped onto --tessera-* {priority: high, status: done}
+- [ ] Pilot host app in production (details in the local notes) {priority: medium, status: pending}
 - [x] element: multi-value variables as a checkbox dropdown (applies on close, search over 8 options); grid reflows below 767px of its own width (container query); compact pie legend {priority: high, status: done}
 - [x] element: browser tests in Chromium via playwright-core (dropdown, search, apply-once, reflow by own width) {priority: medium, status: done}
 - [x] element: standalone browser build (`@tesserajs/element/browser/tessera.js`) for hosts with no build step {priority: high, status: done}
@@ -49,11 +49,23 @@
 - [x] editor: variables editor (custom, query with options preview, textbox, identifier; checked with validateDashboard's rules); textbox variables shown in the viewer bar; a failing query variable no longer stops a dashboard opening (`variableErrors`) {priority: medium, status: done}
 - [x] editor: datasource admin (editor chunk now ~21 KB gz, budget 40 KB with the viewer; viewer 15.4 KB) (list, add/edit from configSchema, secrets write-only, test connection, delete with in-use check; config datasources read-only) {priority: medium, status: done}
 - [x] demo: Postgres store (`DEMO_STORE_URL`, tessera_dev), editor role (dashboard.edit + query.adhoc), New dashboard via `createDashboard` + `canCreate`; browser-tested {priority: medium, status: done}
-- [x] pilot host app admin pilot of the editor: on branch `tessera-pilot` (Tessera 0.2, TESSERA_STORE_URL → postgresStore, admin login = `admin` role with dashboard.edit + query.adhoc); verified locally that it builds a dashboard with a query variable and a panel without JSON {priority: medium, status: done}
-- [ ] pilot host app: set TESSERA_STORE_URL in production (a role that can create and write schema `tessera`) when rolling out the pilot {priority: medium, status: pending}
+- [x] Editor piloted in the private host app: a role with dashboard.edit + query.adhoc (not superadmin) builds a dashboard with a query variable and a panel without JSON, saved in postgresStore {priority: medium, status: done}
 - [ ] editor: dashboard settings without JSON (access list / viewers, default time range, delete dashboard) {priority: low, status: pending}
 - [ ] editor: renaming a variable could offer to rewrite `$old` in the dashboard's queries {priority: low, status: pending}
 - [x] server: Postgres store + `tessera migrate`, secret encryption with key ids (`@tesserajs/store-postgres`; `WritableDashboardStore`/`DatasourceStore` contracts and `createKeyring` in server; live tests in throwaway schemas) {priority: high, status: done}
 - [x] Publish `@tesserajs/store-postgres` once by hand (0.1.0, done 2026-11-29; it has `workspace:*` deps, so 0.1.1 comes from the workflow) {priority: medium, status: done}
 - [x] store-postgres trusted publishing set up on npmjs.com; 0.1.1 published by the workflow {priority: high, status: done}
 - [ ] `npm deprecate @tesserajs/store-postgres@0.1.0 "Broken dependencies; use 0.1.1 or later"` (needs the user's npm sign-in) {priority: medium, status: pending}
+
+## Phase 4: standalone app (`packages/app`, `@tesserajs/app`; started 2026-11-30, ahead of Phase 3 pilots)
+Decisions: one package with a `tessera-app` CLI on :3101 (demo keeps :3100); Postgres only, in the store's schema; email + password first, OIDC later; one organisation per install; Lit UI in the element's neomorphic themes. The package stays `private` until step 9.
+- [x] Step 1, skeleton: `createApp` (Fetch-style handler) + `serve` (node:http) + `tessera-app serve [--env-file]`; config from env (TESSERA_STORE_URL, TESSERA_SECRET_KEYS, TESSERA_PUBLIC_ORIGIN, PORT, HOST); store and app migrations on start (`app_migrations` beside store-postgres' `schema_migrations`); `/api/health`; security headers (CSP, nosniff, frame-ancestors none); local `pnpm app` uses gitignored `.env.app` → `tessera_app_dev` {priority: high, status: done}
+- [x] Step 2, setup and sign-in: first admin only with a one-time setup code printed in the log (advisory lock, one winner); scrypt passwords; HttpOnly SameSite=Lax cookie sessions, only the token's SHA-256 stored, 14-day sliding expiry, hourly sweep; 10 failed sign-ins per email per 15 min → 429; same answer for unknown email and wrong password; password change signs out other sessions; Origin check on API POSTs; roles viewer/editor/admin mapped onto Tessera permissions; UI: setup, sign-in, profile/password, light/dark switch. Live tests (10) + Chromium test {priority: high, status: done}
+- [ ] Step 3, users and roles: admin page to invite/create users, change roles, reset passwords, disable accounts (sessions end at once); keep at least one active admin {priority: high, status: pending}
+- [ ] Step 4, app layout: side menu (Dashboards, Datasources, Users, Settings), search in the top bar, dashboard page hosting `<tessera-dashboard>` (lazy-load the element; time range and variables in the URL) {priority: high, status: pending}
+- [ ] Step 5, folders, search, starred, home page (starred + recent), folder sharing that per-dashboard access lists build on {priority: medium, status: pending}
+- [ ] Step 6, dashboard settings without JSON: title, folder, viewers, default time range, delete, JSON import/export (closes the Phase 2 low-priority item) {priority: medium, status: pending}
+- [ ] Step 7, Datasources page around `tessera-datasource-admin` (needs TESSERA_SECRET_KEYS; explain when it is missing) {priority: medium, status: pending}
+- [ ] Step 8, production: systemd unit sample, reverse-proxy notes (TESSERA_PUBLIC_ORIGIN, HOST), backups (one schema), `tessera-app user create / reset-password` CLI for lock-outs {priority: medium, status: pending}
+- [ ] Step 9, release: drop `private`, changeset, README; first publish by hand with `pnpm publish --no-provenance`, then add the npm trusted publisher on npmjs.com {priority: medium, status: pending}
+- [ ] Later: OIDC sign-in, public read-only share links, API tokens, alerts, multiple organisations, Grafana JSON import {priority: low, status: pending}
