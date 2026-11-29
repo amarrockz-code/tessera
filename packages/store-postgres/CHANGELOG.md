@@ -1,5 +1,11 @@
 # @tesserajs/store-postgres
 
+## 0.1.1
+
+### Patch Changes
+
+- 75536d8: Republish with real dependency versions: 0.1.0 was published by hand with `workspace:*` dependencies and cannot be installed.
+
 ## 0.1.0
 
 ### Minor Changes
