@@ -43,7 +43,8 @@ const roleFrom = (req) => /(?:^|;\s*)demo_role=(\w+)/.exec(req.headers.get('cook
 
 const tessera = createTessera({
   basePath: '/tessera',
-  store: memoryStore(dashboards),
+  // Writable so the editor can be tried; saves last until the demo restarts.
+  store: memoryStore(dashboards, { writable: true }),
   datasources: {
     example: {
       plugin: postgres,

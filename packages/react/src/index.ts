@@ -18,6 +18,8 @@ export interface TesseraDashboardProps {
   timeTo?: string;
   /** Starting variable values, e.g. { region: ['eu', 'us'] }. The server validates them. */
   vars?: Record<string, string | string[]>;
+  /** Built-in theme: "auto" (default) follows the page's dark/light class or data-theme, then the OS. */
+  theme?: 'auto' | 'light' | 'dark';
   /** Called when the viewer picks another time range. */
   onTimeChange?: (range: TimeRange) => void;
   className?: string;
@@ -27,9 +29,9 @@ export interface TesseraDashboardProps {
 /**
  * Renders <tessera-dashboard>. The element is loaded in an effect, so this renders on the
  * server as an empty tag (no window or customElements needed) and upgrades in the browser.
- * Theme it with --tessera-* CSS variables on any ancestor.
+ * It uses the built-in neomorphic theme; --tessera-* CSS variables on any ancestor override it.
  */
-export function TesseraDashboard({ api, uid, timeFrom, timeTo, vars, onTimeChange, className, style }: TesseraDashboardProps) {
+export function TesseraDashboard({ api, uid, timeFrom, timeTo, vars, theme, onTimeChange, className, style }: TesseraDashboardProps) {
   const ref = useRef<HTMLElement>(null);
 
   useEffect(() => {
@@ -55,6 +57,7 @@ export function TesseraDashboard({ api, uid, timeFrom, timeTo, vars, onTimeChang
     'time-from': timeFrom,
     'time-to': timeTo,
     vars: vars ? JSON.stringify(vars) : undefined,
+    theme,
     [CLASS_PROP]: className,
     style,
   });
