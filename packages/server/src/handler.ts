@@ -255,21 +255,36 @@ export function createTessera(config: TesseraConfig) {
     return d;
   }
 
-  /** Options of `query` variables, computed here so the browser can never supply them. */
-  async function queryOptions(defs: VariableDef[], signal: AbortSignal): Promise<Record<string, string[]>> {
+  /**
+   * Options of `query` variables, computed here so the browser can never supply them. With `errors`,
+   * a failing variable gets no options and its error is collected instead of failing the whole call.
+   */
+  async function queryOptions(defs: VariableDef[], signal: AbortSignal, errors?: Record<string, unknown>): Promise<Record<string, string[]>> {
     const out: Record<string, string[]> = {};
     for (const def of defs) {
       if (def.type !== 'query') continue;
-      const { frames } = await cachedQuery(def.datasource, def.query, {
-        timeRange: roundTimeRange({ from: 0, to: Date.now() }, 60_000),
-        intervalMs: 60_000,
-        maxDataPoints: 1_000,
-        vars: {},
-        signal,
-      });
-      out[def.name] = (frames[0]?.fields[0]?.values ?? []).filter((v) => v !== null).map(String);
+      if (errors) {
+        try {
+          out[def.name] = await optionsOf(def, signal);
+        } catch (err) {
+          if (signal.aborted) throw err;
+          out[def.name] = [];
+          errors[def.name] = err;
+        }
+      } else out[def.name] = await optionsOf(def, signal);
     }
     return out;
+  }
+
+  async function optionsOf(def: Extract<VariableDef, { type: 'query' }>, signal: AbortSignal): Promise<string[]> {
+    const { frames } = await cachedQuery(def.datasource, def.query, {
+      timeRange: roundTimeRange({ from: 0, to: Date.now() }, 60_000),
+      intervalMs: 60_000,
+      maxDataPoints: 1_000,
+      vars: {},
+      signal,
+    });
+    return (frames[0]?.fields[0]?.values ?? []).filter((v) => v !== null).map(String);
   }
 
   /** What a viewer may see: no query text, no datasource ids. */
@@ -286,16 +301,25 @@ export function createTessera(config: TesseraConfig) {
     if (req.method === 'GET' && path === '/dashboards') {
       const all = await config.store.list();
       const visible = all.map((d) => migrateDashboard(d)).filter((d) => mayView(user, d));
-      return json({ dashboards: visible.map((d) => ({ uid: d.uid, title: d.title })) });
+      return json({
+        dashboards: visible.map((d) => ({ uid: d.uid, title: d.title })),
+        // Hosts show a "New dashboard" button on this (PUT with expectedVersion 0 creates one).
+        canCreate: can(user, 'dashboard.edit') && typeof (config.store as Partial<WritableDashboardStore>).save === 'function',
+      });
     }
 
     const one = /^\/dashboards\/([A-Za-z0-9_-]+)$/.exec(path);
     if (req.method === 'GET' && one) {
       const d = await loadDashboard(one[1]!, user);
       const editor = can(user, 'dashboard.edit');
+      // A broken variable query must not lock editors out of the dashboard that has it.
+      const failed: Record<string, unknown> = {};
+      const variableOptions = await queryOptions(d.variables, req.signal, failed);
+      const variableErrors = Object.fromEntries(Object.entries(failed).map(([name, err]) => [name, errorMessage(err, editor, requestId)]));
       return json({
         dashboard: editor ? d : forViewer(d),
-        variableOptions: await queryOptions(d.variables, req.signal),
+        variableOptions,
+        ...(Object.keys(variableErrors).length ? { variableErrors } : {}),
         canEdit: editor,
         // The editor UI: saving needs a writable store, previewing unsaved queries needs query.adhoc.
         canSave: editor && typeof (config.store as Partial<WritableDashboardStore>).save === 'function',

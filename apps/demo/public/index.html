@@ -43,11 +43,12 @@
     .brand small { font-weight: 400; color: var(--chrome-muted); margin-left: 6px; }
     .spacer { flex: 1; }
     .seg { display: inline-flex; gap: 6px; }
-    .seg button, #dash {
+    .seg button, #dash, #new {
       font: inherit; font-size: 13px; padding: 6px 12px; border: 0; border-radius: 10px; cursor: pointer;
       background: var(--page-bg); color: var(--chrome-muted);
       box-shadow: 3px 3px 7px var(--shadow-dark), -3px -3px 7px var(--shadow-light);
     }
+    #new[hidden] { display: none; }
     .seg button[aria-pressed="true"] { color: var(--accent); box-shadow: inset 2px 2px 5px var(--shadow-dark), inset -2px -2px 5px var(--shadow-light); }
     #dash { color: var(--chrome-text); }
     .label { font-size: 12px; color: var(--chrome-muted); }
@@ -61,9 +62,11 @@
     <span class="spacer"></span>
     <span class="label">Dashboard</span>
     <select id="dash"></select>
+    <button id="new" hidden>New dashboard</button>
     <span class="label">View as</span>
     <span class="seg" id="roles">
       <button data-role="superadmin">Superadmin</button>
+      <button data-role="editor">Editor</button>
       <button data-role="viewer">Viewer</button>
       <button data-role="guest">Not on list</button>
     </span>
@@ -78,10 +81,11 @@
     <p class="hint" id="hint"></p>
     <tessera-dashboard api="/tessera"></tessera-dashboard>
   </main>
-  <script type="module" src="/assets/tessera.js"></script>
-  <script>
+  <script type="module">
+    import { createDashboard } from '/assets/tessera.js';
     const hints = {
-      superadmin: 'Superadmin: an editor. Edit arranges panels and changes queries with a live preview; saves last until the demo restarts.',
+      superadmin: 'Superadmin: edits dashboards, variables and datasources. Edit arranges panels and changes queries with a live preview; with DEMO_STORE_URL saves go to Postgres and keep their history.',
+      editor: 'Editor (dashboard.edit + query.adhoc): builds dashboards with no JSON (New dashboard, Edit) but cannot manage datasources.',
       viewer: 'Viewer: on the access list. The server strips query text and datasource ids; panels send only uid, panel id and variables.',
       guest: 'Not on the access list: the server answers 403.',
     };
@@ -95,12 +99,24 @@
     const board = document.querySelector('tessera-dashboard');
     const pick = document.getElementById('dash');
     const wanted = new URLSearchParams(location.search).get('d') ?? localStorage.getItem('demo_dash') ?? 'myrooots-overview';
-    fetch('/tessera/dashboards').then((r) => r.json()).then(({ dashboards = [] }) => {
+    fetch('/tessera/dashboards').then((r) => r.json()).then(({ dashboards = [], canCreate }) => {
+      document.getElementById('new').hidden = !canCreate;
       for (const d of dashboards) pick.add(new Option(d.title, d.uid, false, d.uid === wanted));
       board.uid = dashboards.some((d) => d.uid === wanted) ? wanted : (dashboards[0]?.uid ?? 'myrooots-overview');
       pick.value = board.uid;
     });
     pick.onchange = () => { board.uid = pick.value; localStorage.setItem('demo_dash', pick.value); };
+    document.getElementById('new').onclick = async () => {
+      const title = prompt('Title of the new dashboard');
+      if (!title?.trim()) return;
+      try {
+        const d = await createDashboard('/tessera', { title, viewers: [{ role: 'viewer' }] });
+        localStorage.setItem('demo_dash', d.uid);
+        location.search = `?d=${encodeURIComponent(d.uid)}`;
+      } catch (err) {
+        alert(`Not created: ${err.message}`);
+      }
+    };
     const setTheme = (t) => {
       document.documentElement.dataset.theme = t;
       localStorage.setItem('demo_theme', t);

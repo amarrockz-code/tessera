@@ -26,11 +26,12 @@ const panel = (type) => {
 };
 
 // Limits in KB (gzip). ECharts' shared core is ~165 KB on its own; see progress.md.
-// The viewer includes the built-in themes; the editor is a lazy chunk loaded on Edit.
+// The viewer includes the built-in themes; the editor is a lazy chunk loaded on Edit (only
+// editors pay for it): grid, panel, variables and datasource dialogs, plus core's validation.
 const BUDGETS = [
   ['element, no panels', ['tessera.js'], 15.5],
   ['stat + gauge + table (no ECharts)', ['tessera.js', panel('stat'), panel('gauge'), panel('table')], 18.5],
-  ['element + editor (after Edit)', ['tessera.js', panel('editor')], 30],
+  ['element + editor (after Edit)', ['tessera.js', panel('editor')], 40],
   ['time series', ['tessera.js', panel('timeseries')], 200],
   ['time series + bar', ['tessera.js', panel('timeseries'), panel('bar')], 210],
   ['every panel type', ['tessera.js', ...['timeseries', 'bar', 'pie', 'stat', 'table', 'gauge', 'heatmap'].map(panel)], 240],

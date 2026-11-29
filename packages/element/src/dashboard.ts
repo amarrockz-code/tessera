@@ -6,6 +6,7 @@ import { controlStyles, resolveMode, themeStyles } from './theme.js';
 interface DashboardResponse {
   dashboard?: Dashboard;
   variableOptions?: Record<string, string[]>;
+  variableErrors?: Record<string, string>;
   canEdit?: boolean;
   canSave?: boolean;
   canPreview?: boolean;
@@ -63,6 +64,7 @@ export class TesseraDashboard extends LitElement {
   private canPreview = false;
   declare dashboard: Dashboard | undefined;
   declare options: Record<string, string[]>;
+  private variableErrors: Record<string, string> = {};
   declare values: Record<string, unknown>;
   declare error: string;
   declare themeVersion: number;
@@ -139,6 +141,8 @@ export class TesseraDashboard extends LitElement {
       .grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
       .grid > tessera-panel { grid-column: auto / span var(--w-narrow); grid-row: auto / span var(--h); }
     }
+    input.text { width: 140px; }
+    .var-error { color: var(--tsr-critical); max-width: 320px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
     .error { padding: 16px; border-radius: var(--tsr-radius); box-shadow: var(--tsr-inset-shadow); color: var(--tsr-critical); }
   `];
 
@@ -184,6 +188,7 @@ export class TesseraDashboard extends LitElement {
       if (!res.ok || !body.dashboard) throw new Error(body.error ?? `HTTP ${res.status}`);
       this.dashboard = body.dashboard;
       this.options = body.variableOptions ?? {};
+      this.variableErrors = body.variableErrors ?? {};
       this.canSave = body.canSave === true;
       this.canPreview = body.canPreview === true;
       this.editing = false;
@@ -217,7 +222,10 @@ export class TesseraDashboard extends LitElement {
   private endEdit(e: CustomEvent<{ dashboard?: Dashboard; reload?: boolean }>) {
     this.editing = false;
     if (e.detail.dashboard) {
+      const variablesChanged = JSON.stringify(e.detail.dashboard.variables) !== JSON.stringify(this.dashboard?.variables);
       this.dashboard = e.detail.dashboard;
+      // New or changed variables need their options and starting values from the server.
+      if (variablesChanged) void this.load();
       this.dispatchEvent(new CustomEvent('tessera:saved', { detail: { dashboard: e.detail.dashboard }, bubbles: true, composed: true }));
     }
     if (e.detail.reload) void this.load();
@@ -257,9 +265,23 @@ export class TesseraDashboard extends LitElement {
   }
 
   private renderVariable(v: VariableDef) {
-    if (v.type === 'textbox') return nothing; // text inputs come with the editor phase
+    if (v.type === 'textbox') {
+      // Applies on Enter or leaving the field, so typing does not run the queries on each key.
+      return html`<label class="field">
+        ${v.label ?? v.name}
+        <input
+          class="text"
+          type=${v.valueType === 'number' ? 'number' : 'text'}
+          maxlength=${v.maxLength ?? 256}
+          .value=${String(this.values[v.name] ?? '')}
+          @change=${(e: Event) => this.setVar(v, (e.target as HTMLInputElement).value)}
+        />
+      </label>`;
+    }
     const opts = this.optionsOf(v);
     const label = v.label ?? v.name;
+    const failed = this.variableErrors[v.name];
+    if (failed) return html`<span class="field var-error" title=${failed}>${label}: options failed to load (${failed})</span>`;
     const multi = (v.type === 'custom' || v.type === 'query') && v.multi === true;
     if (!multi) {
       const current = this.values[v.name];

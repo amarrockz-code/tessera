@@ -7,7 +7,7 @@ import type { AddressInfo } from 'node:net';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { chromium, type Browser, type Page } from 'playwright-core';
 import type { Dashboard, Panel } from '@tesserajs/core';
-import { createTessera, memoryStore, nodeHandler, type DatasourcePlugin, type WritableDashboardStore } from '@tesserajs/server';
+import { createTessera, memoryStore, nodeHandler, type DatasourcePlugin, type DatasourceStore, type StoredDatasource, type WritableDashboardStore } from '@tesserajs/server';
 
 /**
  * The built-in themes and the editor in a real browser: arranging panels, the panel editor with
@@ -50,6 +50,32 @@ const plugin: DatasourcePlugin<unknown, { rawSql?: string }> = {
   }),
 };
 
+/** A datasource type the admin can add: a host, and a password that must be "right". */
+const dbPlugin: DatasourcePlugin<{ host?: string; password?: string }, { rawSql?: string }> = {
+  type: 'fakedb',
+  configSchema: { type: 'object', required: ['host'], properties: { host: { type: 'string' }, password: { type: 'string', format: 'password' } } },
+  querySchema: plugin.querySchema,
+  secretFields: ['password'],
+  create: (config) => ({
+    ...plugin.create({}),
+    testConnection: async () => (config.password === 'right' ? { ok: true, message: `Connected to ${config.host}` } : { ok: false, message: 'Bad password' }),
+  }),
+};
+
+const stored = new Map<string, StoredDatasource>();
+const dsStore: DatasourceStore = {
+  listDatasources: async () =>
+    [...stored.values()].map((d) => ({ id: d.id, type: d.type, name: d.name, config: d.config, secretFields: Object.keys(d.secrets), updatedAt: d.updatedAt })),
+  getDatasource: async (id) => stored.get(id),
+  async saveDatasource({ id, type, name, config, secrets = {} }) {
+    const kept: Record<string, string> = { ...(stored.get(id)?.secrets ?? {}) };
+    for (const [k, v] of Object.entries(secrets)) if (v === null) delete kept[k]; else kept[k] = v;
+    stored.set(id, { id, type, name, config, secrets: kept, updatedAt: 'now' });
+    return (await dsStore.listDatasources()).find((d) => d.id === id)!;
+  },
+  deleteDatasource: async (id) => stored.delete(id),
+};
+
 /** A fresh in-memory store per test, behind one object the handler keeps. */
 let inner: WritableDashboardStore;
 const store: WritableDashboardStore = {
@@ -75,6 +101,8 @@ describe.skipIf(!ready)('themes and editor in a browser', () => {
       basePath: '/tessera',
       store,
       datasources: { db: { plugin, config: {} } },
+      datasourceStore: dsStore,
+      plugins: [dbPlugin],
       currentUser: (req) => {
         const role = /role=(\w+)/.exec(req.headers.get('cookie') ?? '')?.[1] ?? 'admin';
         return { id: role, roles: role === 'admin' ? ['superadmin'] : ['viewer'] };
@@ -115,6 +143,7 @@ describe.skipIf(!ready)('themes and editor in a browser', () => {
 
   beforeEach(() => {
     adhoc.length = 0;
+    stored.clear();
     inner = memoryStore([initial], { writable: true });
   });
 
@@ -310,6 +339,94 @@ describe.skipIf(!ready)('themes and editor in a browser', () => {
     await editor(p).locator('button.primary', { hasText: 'Save' }).click();
     await editor(p).waitFor({ state: 'detached' });
     expect(await store.get('ed')).toMatchObject({ title: 'Editor test', version: 3 });
+    await p.close();
+  });
+
+  const dialog = (p: Page, name: string) => p.getByRole('dialog', { name });
+
+  it('adds variables in the variables editor, previews query options, and shows them after saving', async () => {
+    const p = await open();
+    await startEditing(p);
+    await editor(p).getByRole('button', { name: /^Variables/ }).click();
+    const d = dialog(p, 'Variables');
+    await d.getByRole('button', { name: 'Add variable' }).click();
+    await d.getByLabel('Name (used as $name in queries)').fill('region');
+    await d.getByLabel('Options (one per line)').fill('north\nsouth');
+    await d.getByLabel('Options (one per line)').blur();
+    await d.getByRole('button', { name: 'Add variable' }).click();
+    await d.getByLabel('Name (used as $name in queries)').fill('region'); // a duplicate is refused on Apply
+    await d.getByRole('button', { name: 'Apply' }).click();
+    await expect.poll(() => d.getByRole('alert').innerText()).toContain('appears twice');
+    await d.getByLabel('Name (used as $name in queries)').fill('size');
+    await d.getByLabel('Type').selectOption('query');
+    await d.locator('tessera-sql-input textarea').fill('SELECT 5');
+    await d.getByRole('button', { name: 'Preview options' }).click();
+    await expect.poll(() => d.getByLabel('Options').innerText()).toBe('5');
+    await d.getByRole('button', { name: 'Apply' }).click();
+    await d.waitFor({ state: 'detached' });
+    await editor(p).locator('button.primary', { hasText: 'Save' }).click();
+    await editor(p).waitFor({ state: 'detached' });
+    expect((await store.get('ed'))!.variables).toEqual([
+      { name: 'region', type: 'custom', options: ['north', 'south'] },
+      { name: 'size', type: 'query', datasource: 'db', query: { rawSql: 'SELECT 5' } },
+    ]);
+    // The bar shows both, with the query variable's options computed by the server.
+    const bar = p.locator('tessera-dashboard .bar');
+    await expect.poll(() => bar.locator('select').count()).toBe(3);
+    expect(await bar.locator('label', { hasText: 'size' }).locator('option').allInnerTexts()).toEqual(['5']);
+    await p.close();
+  });
+
+  it('shows textbox variables as an input that applies on change', async () => {
+    await store.save({ ...initial, variables: [{ name: 'q', type: 'textbox', valueType: 'string', default: 'abc' }] }, { expectedVersion: 1 });
+    const p = await open();
+    const input = p.locator('tessera-dashboard input.text');
+    expect(await input.inputValue()).toBe('abc');
+    await input.fill('xyz');
+    await input.press('Enter');
+    await expect.poll(() => p.locator('tessera-dashboard').evaluate((el) => (el as unknown as { values: Record<string, unknown> }).values.q)).toBe('xyz');
+    await p.close();
+  });
+
+  it('adds a datasource with a write-only secret after testing it, and offers it to panels', async () => {
+    const p = await open();
+    await startEditing(p);
+    await editor(p).getByRole('button', { name: 'Datasources' }).click();
+    const d = dialog(p, 'Datasources');
+    await d.getByRole('button', { name: 'Add datasource' }).click();
+    await d.getByLabel('Name').fill('Reporting DB');
+    expect(await d.getByLabel('Id (panels refer to it)').inputValue()).toBe('reporting-db');
+    await d.getByLabel('Host').fill('db.internal');
+    await d.getByLabel('Password').fill('wrong');
+    await d.getByRole('button', { name: 'Test connection' }).click();
+    await expect.poll(() => d.locator('.status').innerText()).toBe('Bad password');
+    await d.getByLabel('Password').fill('right');
+    await d.getByRole('button', { name: 'Test connection' }).click();
+    await expect.poll(() => d.locator('.status').innerText()).toBe('Connected to db.internal');
+    await d.getByRole('button', { name: 'Create' }).click();
+    await expect.poll(() => d.locator('.status').innerText()).toBe('Saved');
+    expect(stored.get('reporting-db')).toMatchObject({ type: 'fakedb', name: 'Reporting DB', config: { host: 'db.internal' }, secrets: { password: 'right' } });
+    // The secret is never sent back: the field is empty and says it is set; testing reuses it.
+    expect(await d.getByLabel('Password').inputValue()).toBe('');
+    expect(await d.getByLabel('Password').getAttribute('placeholder')).toBe('Set. Type to replace');
+    await d.getByRole('button', { name: 'Test connection' }).click();
+    await expect.poll(() => d.locator('.status').innerText()).toBe('Connected to db.internal');
+    // Fixed datasources are read-only.
+    await d.locator('li', { hasText: 'server config' }).click();
+    expect(await d.getByRole('button', { name: 'Save' }).count()).toBe(0);
+    await d.getByRole('button', { name: 'Close' }).click();
+    await editor(p).locator('.tools button', { hasText: 'Edit' }).first().click({ force: true });
+    const options = dialog(p, 'Edit panel Panel 1').getByLabel('Datasource').locator('option');
+    await expect.poll(() => options.allInnerTexts()).toContain('Reporting DB (fakedb)');
+    await p.close();
+  });
+
+  it('creates an empty dashboard with createDashboard', async () => {
+    const p = await open();
+    // A string, so vitest does not rewrite the import() that runs in the page.
+    const uid = (await p.evaluate(`import('/assets/tessera.js').then((m) => m.createDashboard('/tessera', { title: 'Fresh one', viewers: [{ role: 'viewer' }] })).then((d) => d.uid)`)) as string;
+    expect(uid).toMatch(/^fresh-one-[a-z0-9]{5}$/);
+    expect(await store.get(uid)).toMatchObject({ title: 'Fresh one', version: 1, panels: [], access: { viewers: [{ role: 'viewer' }] } });
     await p.close();
   });
 });

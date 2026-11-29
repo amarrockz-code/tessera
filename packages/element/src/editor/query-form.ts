@@ -100,7 +100,7 @@ export class TesseraQueryForm extends LitElement {
   private field(key: string, s: Schema, required: boolean) {
     const value = this.value[key];
     const title = typeof s.title === 'string' ? s.title : s.format === 'sql' ? 'SQL' : s.format === 'promql' ? 'PromQL' : human(key);
-    const label = html`${title}${required ? html`<span class="req" aria-hidden="true"> *</span>` : nothing}`;
+    const label = html`<span>${title}${required ? html`<span class="req" aria-hidden="true"> *</span>` : nothing}</span>`;
     if (Array.isArray(s.enum)) {
       return html`<label class="f">${label}
         <select @change=${(e: Event) => this.setField(key, (e.target as HTMLSelectElement).value || undefined)}>

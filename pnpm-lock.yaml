@@ -65,6 +65,9 @@ importers:
       '@tesserajs/server':
         specifier: workspace:*
         version: link:../../packages/server
+      '@tesserajs/store-postgres':
+        specifier: workspace:*
+        version: link:../../packages/store-postgres
 
   packages/core: {}
 

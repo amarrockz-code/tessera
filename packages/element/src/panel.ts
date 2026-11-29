@@ -159,6 +159,12 @@ export class TesseraPanel extends LitElement {
       this.message = 'Save to see the results of this changed query (previewing unsaved queries needs the query.adhoc permission)';
       return;
     }
+    // A new panel before its query is written: nothing to run yet.
+    if (this.query === 'adhoc' && (this.panel.targets ?? []).every((t) => Object.keys(t).every((k) => k === 'refId'))) {
+      this.state = 'error';
+      this.message = 'No query yet: write one, then Run';
+      return;
+    }
     this.state = 'loading';
     try {
       const common = { timeRange: { from: this.timeFrom, to: this.timeTo }, vars: this.vars, maxDataPoints: Math.max(100, Math.round(this.clientWidth)) };

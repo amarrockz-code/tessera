@@ -345,6 +345,10 @@ describe('editor support', () => {
     expect((await call(tessera, req('GET', '/dashboards/ops', 'viewer'))).body).toMatchObject({ canEdit: false, canSave: false, canPreview: false });
     const ro = setup({ store: memoryStore([base()]) });
     expect((await call(ro.tessera, req('GET', '/dashboards/ops', 'admin'))).body).toMatchObject({ canEdit: true, canSave: false });
+    // The list says whether a "New dashboard" button makes sense.
+    expect((await call(tessera, req('GET', '/dashboards', 'editor'))).body.canCreate).toBe(true);
+    expect((await call(tessera, req('GET', '/dashboards', 'viewer'))).body.canCreate).toBe(false);
+    expect((await call(ro.tessera, req('GET', '/dashboards', 'admin'))).body.canCreate).toBe(false);
   });
 
   it('memoryStore can be writable, with versions and conflicts', async () => {
@@ -355,6 +359,20 @@ describe('editor support', () => {
     const list = await call(tessera, req('GET', '/dashboards/ops/versions', 'editor'));
     expect(list.body.versions.map((v: DashboardVersionInfo) => [v.version, v.message])).toEqual([[2, 'rename'], [1, null]]);
     expect((await call(tessera, req('GET', '/dashboards/ops/versions/1', 'editor'))).body.dashboard.title).toBe('Ops');
+  });
+
+  it('opens a dashboard whose variable query fails, with the error, so editors can fix it', async () => {
+    const vars = [
+      { name: 'team', type: 'query' as const, datasource: 'db', query: { sql: 'SELECT team' } },
+      { name: 'broken', type: 'query' as const, datasource: 'db', query: { sql: 'BROKEN' } },
+    ];
+    const { tessera } = setup({ store: writableStore([base('ops', { variables: vars })]) });
+    const ed = await call(tessera, req('GET', '/dashboards/ops', 'editor'));
+    expect(ed).toMatchObject({ status: 200, body: { variableOptions: { team: ['red', 'blue'], broken: [] }, variableErrors: { broken: 'relation "secret_table" does not exist' } } });
+    // Viewers get a reference, not the driver message.
+    const vw = await call(tessera, req('GET', '/dashboards/ops', 'viewer'));
+    expect(vw.status).toBe(200);
+    expect(vw.body.variableErrors.broken).toMatch(/^Query failed \(ref /);
   });
 
   it('serves table and column names for autocomplete to query.adhoc users only', async () => {

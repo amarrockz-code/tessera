@@ -45,7 +45,9 @@ Datasource secrets (the plugin's `secretFields`) are sealed with AES-256-GCM, bo
 pnpm demo        # builds, then serves http://localhost:3100
 ```
 
-`apps/demo` mounts the handler at `/tessera` with `nodeHandler` and shows a dashboard per datasource: myrooots family data (`DEMO_PG_URL`, read-only transactions), WA-faq's BullMQ queues (`DEMO_REDIS_URL`, keys under `bull:` only), seeded shop orders in MySQL (`DEMO_MYSQL_URL`) and Prometheus monitoring itself (`DEMO_PROM_URL`). All but Postgres are optional. Each query is logged as an `[audit]` line. The top bar switches the demo user (superadmin, viewer, not on the access list) and the host theme; `?theme=dark` also works.
+`apps/demo` mounts the handler at `/tessera` with `nodeHandler` and shows a dashboard per datasource: myrooots family data (`DEMO_PG_URL`, read-only transactions), WA-faq's BullMQ queues (`DEMO_REDIS_URL`, keys under `bull:` only), seeded shop orders in MySQL (`DEMO_MYSQL_URL`) and Prometheus monitoring itself (`DEMO_PROM_URL`). All but Postgres are optional. Each query is logged as an `[audit]` line. The top bar switches the demo user (superadmin, editor, viewer, not on the access list) and the host theme; `?theme=dark` also works.
+
+With `DEMO_STORE_URL` (a Postgres database for the store, e.g. `tessera_dev`) the demo keeps dashboards in `postgresStore`, migrating on start and seeding the JSON files that are missing. With `DEMO_SECRET_KEYS` as well, superadmins can add datasources from the editor. The editor role has `dashboard.edit` and `query.adhoc` only: it can build a dashboard (New dashboard, then Edit) but not manage datasources.
 
 ## Develop
 
@@ -150,7 +152,7 @@ With a `WritableDashboardStore` as `store` (e.g. `postgresStore`), plus `datasou
 | `DELETE /datasources/:id` | `datasource.manage` | 409 with the dashboard uids while any dashboard uses it. |
 | `POST /datasources/test` | `datasource.manage` | `{ id }` tests a datasource as configured; `{ type, config, secrets?, id? }` tests unsaved settings, filling in stored secrets. |
 
-`GET /dashboards/:uid` also returns `canSave` (editor and a writable store) and `canPreview` (`query.adhoc`), which the element uses to offer editing and live previews.
+`GET /dashboards/:uid` also returns `canSave` (editor and a writable store) and `canPreview` (`query.adhoc`), which the element uses to offer editing and live previews. `GET /dashboards` returns `canCreate` (editor and a writable store).
 
 An edited or deleted datasource is reconnected in the process that handled the edit. Other processes keep their old connection until they restart.
 
@@ -207,10 +209,32 @@ loaded on the first click, so viewers never download it. In edit mode:
 - Query forms come from the datasource plugin's `querySchema`. SQL fields autocomplete tables and
   columns (from `GET /datasources/:id/schema`), aliases, keywords, `$variables` and `$__` macros;
   Ctrl+Space asks for suggestions.
+- **Variables** edits the dashboard's variables: custom lists, query-backed options (with a
+  preview through `/query/adhoc`), text boxes with a type and pattern, and identifiers (allowed
+  column or table names). They are checked with the server's rules before they apply. Renaming a
+  variable does not rewrite the queries that use it.
+- **Datasources** (with `datasource.manage` and a `datasourceStore`) lists, adds and edits
+  datasources with a form built from each plugin's `configSchema`. **Test connection** checks
+  unsaved settings. Secrets are write-only: the form says which are set and keeps them unless
+  replaced or cleared. Datasources set in code are listed read-only.
 - **History** lists saved versions; Restore puts one in the editor, and saving makes it a new version.
 - Saving from an outdated copy is refused. The editor then offers to load the newer version or to save over it.
 
 `<tessera-dashboard>` fires `tessera:saved` with `{ dashboard }` after a save.
+
+For a **New dashboard** button, `GET /dashboards` returns `canCreate`, and `createDashboard` makes an empty one to open and edit:
+
+```js
+import { createDashboard } from '@tesserajs/element'; // or from the browser build's tessera.js
+const d = await createDashboard('/api/tessera', { title: 'Signups', viewers: [{ role: 'admin' }] });
+board.uid = d.uid;
+```
+
+Without `viewers`, only editors can see it.
+
+If a query variable's query fails, the dashboard still opens: `GET /dashboards/:uid` returns the
+variable with no options and the error in `variableErrors` (the driver message for editors, a
+reference for viewers), and the bar shows it.
 
 To fill empty time buckets with zeros (otherwise a line runs straight across gaps):
 
