@@ -31,6 +31,8 @@ const MAX_POINTS = 11_000;
 const MAX_RESPONSE_BYTES = 50 * 1024 * 1024;
 
 const LABEL_NAME = /^[A-Za-z_][A-Za-z0-9_]*$/;
+/** A PromQL duration: 5m, 1h30m, 500ms. */
+const DURATION = /^(?:\d{1,6}(?:ms|s|m|h|d|w|y)){1,4}$/;
 const METRIC_NAME = /^[A-Za-z_:][A-Za-z0-9_:]*$/;
 const NAME_AT = /^\$(?:\{([A-Za-z_][A-Za-z0-9_]*)\}|([A-Za-z_][A-Za-z0-9_]*))/;
 
@@ -49,7 +51,8 @@ type PromContext = Pick<QueryContext, 'timeRange' | 'intervalMs' | 'vars' | 'sco
  *                                     multi-value variable becomes (a|b)
  *   $__scope                          the host-set scope, allowed only inside quotes
  *   outside quotes                    identifier variables (metric or label names, checked
- *                                     against the name grammar) and single numbers only
+ *                                     against the name grammar), single numbers and single
+ *                                     durations (5m, 1h30m) only
  *   $__interval, $__range,            durations computed on the server
  *   $__rate_interval
  *   $__interval_ms, $__range_ms       integers
@@ -146,6 +149,8 @@ export function interpolatePromQL(expr: string, ctx: PromContext, opts: { stepMs
     }
     const only = v.values.length === 1 ? v.values[0] : undefined;
     if (only !== undefined && String(only).trim() !== '' && Number.isFinite(Number(only))) return String(Number(only));
+    // A duration, for range windows such as rate(x[$window]); the grammar leaves no room for anything else.
+    if (only !== undefined && DURATION.test(String(only))) return String(only);
     throw new PromTemplateError(`$${name} must be inside a label matcher's quotes, e.g. {label="$${name}"}`);
   }
 }
