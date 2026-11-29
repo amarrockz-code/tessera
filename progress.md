@@ -40,10 +40,12 @@
 ## Phase 2: editor
 - [x] server: dashboard CRUD, versions, /query/adhoc, datasource CRUD (`validateDashboard` in core; routes tested in-memory and end to end on live Postgres) {priority: medium, status: done}
 - [ ] Other processes keep a stale connection after a datasource edit; reconnect on `updatedAt` change if multi-process hosts need it {priority: low, status: pending}
-- [ ] element: neomorphic light and dark theme presets on the `--tessera-*` variables (default look; more themes later) {priority: high, status: pending}
-- [ ] editor: edit mode on `<tessera-dashboard>`: grid drag/resize, add/remove panels, save with conflict handling, version history and restore {priority: high, status: pending}
-- [ ] editor: panel editor (type, title, options) with live preview through /query/adhoc {priority: high, status: pending}
-- [ ] editor: query editors from plugin querySchema; SQL editor with macro/variable/table autocomplete {priority: medium, status: pending}
+- [x] element: neomorphic light and dark themes as the default look (`theme` attribute: auto/light/dark; every `--tessera-*` variable still overrides; `THEMES` in element/src/theme.ts for more). Viewer budget 12.1 → 14.9 KB gz: themes ~1.5 KB, Lit now a chunk shared with the lazy editor ~1 KB {priority: high, status: done}
+- [x] editor: edit mode on `<tessera-dashboard>` (lazy chunk, 12.6 KB gz): drag/resize with push-down and gravity, keyboard move/resize, add/duplicate/remove, save with 409 handling (load theirs / save over), history and restore; browser-tested {priority: high, status: done}
+- [x] editor: panel editor (type, title, per-type options + JSON) with live preview through /query/adhoc; unchanged queries preview as saved, no query.adhoc shows a save-to-see note {priority: high, status: done}
+- [x] editor: query forms from plugin querySchema (oneOf variants, enums, booleans, numbers, lists, JSON fallback); SQL autocomplete of tables/columns/aliases/keywords/$variables/macros via `GET /datasources/:id/schema` (plugin `schema()`, Postgres + MySQL) {priority: medium, status: done}
+- [ ] editor: PromQL autocomplete (metric and label names from the Prometheus API) {priority: low, status: pending}
+- [ ] editor: undo/redo in edit mode {priority: low, status: pending}
 - [ ] editor: variables editor {priority: medium, status: pending}
 - [ ] editor: datasource admin (list, add/edit from configSchema, secrets write-only, test connection) {priority: medium, status: pending}
 - [ ] demo + myrooots: Postgres store and editor in apps/demo, then the myrooots admin pilot (done when a `dashboard.edit` role, not only superadmin, builds a dashboard without JSON) {priority: medium, status: pending}

@@ -20,6 +20,10 @@ describe('TesseraDashboard (server render)', () => {
     );
   });
 
+  it('passes the theme through', () => {
+    expect(renderToString(createElement(TesseraDashboard, { api: '/t', uid: 'x', theme: 'dark' }))).toBe('<tessera-dashboard api="/t" uid="x" theme="dark"></tessera-dashboard>');
+  });
+
   it('leaves out unset options', () => {
     expect(renderToString(createElement(TesseraDashboard, { api: '/t', uid: 'x' }))).toBe('<tessera-dashboard api="/t" uid="x"></tessera-dashboard>');
   });
