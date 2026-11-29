@@ -92,6 +92,7 @@ function setup(overrides: Partial<TesseraConfig> = {}) {
           return [frame([42])];
         },
         testConnection: async () => (config.password === 'right' ? { ok: true, message: 'Connected' } : { ok: false, message: 'Bad password' }),
+        schema: async () => ({ tables: [{ name: 'orders', columns: [{ name: 'id', type: 'integer' }] }] }),
         dispose: async () => { disposed.push(config); },
       };
     },
@@ -333,5 +334,35 @@ describe('datasources', () => {
     const { tessera } = setup({ datasourceStore: undefined });
     expect((await call(tessera, req('PUT', '/datasources/main', 'admin', pgBody))).status).toBe(405);
     expect((await call(tessera, req('GET', '/datasources', 'admin'))).body.canManage).toBe(false);
+  });
+});
+
+describe('editor support', () => {
+  it('tells the UI whether this user can save and preview', async () => {
+    const { tessera } = setup();
+    expect((await call(tessera, req('GET', '/dashboards/ops', 'admin'))).body).toMatchObject({ canEdit: true, canSave: true, canPreview: true });
+    expect((await call(tessera, req('GET', '/dashboards/ops', 'editor'))).body).toMatchObject({ canEdit: true, canSave: true, canPreview: false });
+    expect((await call(tessera, req('GET', '/dashboards/ops', 'viewer'))).body).toMatchObject({ canEdit: false, canSave: false, canPreview: false });
+    const ro = setup({ store: memoryStore([base()]) });
+    expect((await call(ro.tessera, req('GET', '/dashboards/ops', 'admin'))).body).toMatchObject({ canEdit: true, canSave: false });
+  });
+
+  it('memoryStore can be writable, with versions and conflicts', async () => {
+    const { tessera } = setup({ store: memoryStore([base()], { writable: true }) });
+    const saved = await call(tessera, req('PUT', '/dashboards/ops', 'editor', { dashboard: { ...base(), title: 'Two' }, expectedVersion: 1, message: 'rename' }));
+    expect(saved).toMatchObject({ status: 200, body: { dashboard: { title: 'Two', version: 2 } } });
+    expect((await call(tessera, req('PUT', '/dashboards/ops', 'admin', { dashboard: base(), expectedVersion: 1 }))).status).toBe(409);
+    const list = await call(tessera, req('GET', '/dashboards/ops/versions', 'editor'));
+    expect(list.body.versions.map((v: DashboardVersionInfo) => [v.version, v.message])).toEqual([[2, 'rename'], [1, null]]);
+    expect((await call(tessera, req('GET', '/dashboards/ops/versions/1', 'editor'))).body.dashboard.title).toBe('Ops');
+  });
+
+  it('serves table and column names for autocomplete to query.adhoc users only', async () => {
+    const { tessera } = setup();
+    expect(await call(tessera, req('GET', '/datasources/db/schema', 'admin'))).toMatchObject({
+      status: 200, body: { supported: true, tables: [{ name: 'orders', columns: [{ name: 'id', type: 'integer' }] }] },
+    });
+    expect((await call(tessera, req('GET', '/datasources/db/schema', 'editor'))).status).toBe(403);
+    expect((await call(tessera, req('GET', '/datasources/nope/schema', 'admin'))).status).toBe(404);
   });
 });
