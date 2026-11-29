@@ -46,7 +46,11 @@ const plugin: DatasourcePlugin<unknown, { rawSql?: string }> = {
     query: async (q) => [{ fields: [{ name: 'n', type: 'number', values: [Number(/SELECT (\d+)/.exec(q.rawSql ?? '')?.[1] ?? 0)] }] }],
     testConnection: async () => ({ ok: true, message: 'ok' }),
     dispose: async () => {},
-    schema: async () => ({ tables: [{ name: 'orders', columns: [{ name: 'id', type: 'integer' }, { name: 'created_at', type: 'timestamp' }] }] }),
+    // Slow on purpose: typing starts before the table names arrive, as with a real database.
+    schema: async () => {
+      await new Promise((r) => setTimeout(r, 300));
+      return { tables: [{ name: 'orders', columns: [{ name: 'id', type: 'integer' }, { name: 'created_at', type: 'timestamp' }] }] };
+    },
   }),
 };
 

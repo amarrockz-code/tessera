@@ -100,6 +100,11 @@ export class TesseraSqlInput extends LitElement {
     this.items = [];
   }
 
+  /** Table names can arrive after typing started: suggest again if the box still has focus. */
+  override updated(changed: Map<string, unknown>) {
+    if (changed.has('tables') && changed.get('tables') !== undefined && this.shadowRoot?.activeElement === this.area) this.refresh();
+  }
+
   private emit(value: string) {
     this.value = value;
     this.dispatchEvent(new CustomEvent('value-change', { detail: value }));
