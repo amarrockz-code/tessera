@@ -1,0 +1,205 @@
+{
+  "id": "postgres-health",
+  "title": "PostgreSQL: database health",
+  "description": "Size, connections, cache hit ratio and the largest tables of the database the datasource connects to. Built on pg_stat views, so it works on any PostgreSQL.",
+  "datasources": [
+    {
+      "key": "postgres",
+      "type": "postgres",
+      "label": "PostgreSQL database"
+    }
+  ],
+  "dashboard": {
+    "uid": "postgres-health",
+    "schemaVersion": 1,
+    "access": {
+      "viewers": [
+        {
+          "role": "viewer"
+        }
+      ]
+    },
+    "title": "PostgreSQL: database health",
+    "time": {
+      "from": "now-1h",
+      "to": "now"
+    },
+    "variables": [],
+    "panels": [
+      {
+        "id": 1,
+        "type": "stat",
+        "title": "Database size",
+        "gridPos": {
+          "x": 0,
+          "y": 0,
+          "w": 6,
+          "h": 4
+        },
+        "datasource": "postgres",
+        "targets": [
+          {
+            "refId": "A",
+            "rawSql": "SELECT round(pg_database_size(current_database()) / 1024.0 / 1024.0, 1) AS size FROM pg_database LIMIT 1"
+          }
+        ],
+        "options": {
+          "unit": "MB",
+          "decimals": 1
+        }
+      },
+      {
+        "id": 2,
+        "type": "stat",
+        "title": "Connections",
+        "gridPos": {
+          "x": 6,
+          "y": 0,
+          "w": 6,
+          "h": 4
+        },
+        "datasource": "postgres",
+        "targets": [
+          {
+            "refId": "A",
+            "rawSql": "SELECT count(*) AS connections FROM pg_stat_activity WHERE datname = current_database()"
+          }
+        ]
+      },
+      {
+        "id": 3,
+        "type": "stat",
+        "title": "Transactions committed",
+        "gridPos": {
+          "x": 12,
+          "y": 0,
+          "w": 6,
+          "h": 4
+        },
+        "datasource": "postgres",
+        "targets": [
+          {
+            "refId": "A",
+            "rawSql": "SELECT xact_commit AS committed FROM pg_stat_database WHERE datname = current_database()"
+          }
+        ]
+      },
+      {
+        "id": 4,
+        "type": "stat",
+        "title": "Transactions rolled back",
+        "gridPos": {
+          "x": 18,
+          "y": 0,
+          "w": 6,
+          "h": 4
+        },
+        "datasource": "postgres",
+        "targets": [
+          {
+            "refId": "A",
+            "rawSql": "SELECT xact_rollback AS rolled_back FROM pg_stat_database WHERE datname = current_database()"
+          }
+        ],
+        "options": {
+          "color": "critical"
+        }
+      },
+      {
+        "id": 5,
+        "type": "gauge",
+        "title": "Cache hit ratio",
+        "gridPos": {
+          "x": 0,
+          "y": 4,
+          "w": 6,
+          "h": 8
+        },
+        "datasource": "postgres",
+        "targets": [
+          {
+            "refId": "A",
+            "rawSql": "SELECT round(100.0 * blks_hit / nullif(blks_hit + blks_read, 0), 1) AS hit_ratio FROM pg_stat_database WHERE datname = current_database()"
+          }
+        ],
+        "options": {
+          "unit": "%",
+          "decimals": 1,
+          "min": 0,
+          "max": 100,
+          "thresholds": [
+            {
+              "value": 0,
+              "color": "critical"
+            },
+            {
+              "value": 90,
+              "color": "warning"
+            },
+            {
+              "value": 99,
+              "color": "good"
+            }
+          ]
+        }
+      },
+      {
+        "id": 6,
+        "type": "pie",
+        "title": "Connections by state",
+        "gridPos": {
+          "x": 6,
+          "y": 4,
+          "w": 8,
+          "h": 8
+        },
+        "datasource": "postgres",
+        "targets": [
+          {
+            "refId": "A",
+            "rawSql": "SELECT coalesce(state, 'background') AS state, count(*) AS connections FROM pg_stat_activity WHERE datname = current_database() GROUP BY 1 ORDER BY 2 DESC"
+          }
+        ]
+      },
+      {
+        "id": 7,
+        "type": "bar",
+        "title": "Largest tables (MB)",
+        "gridPos": {
+          "x": 14,
+          "y": 4,
+          "w": 10,
+          "h": 8
+        },
+        "datasource": "postgres",
+        "targets": [
+          {
+            "refId": "A",
+            "rawSql": "SELECT relname AS \"table\", round(pg_total_relation_size(relid) / 1024.0 / 1024.0, 1) AS mb FROM pg_stat_user_tables ORDER BY pg_total_relation_size(relid) DESC LIMIT 10"
+          }
+        ],
+        "options": {
+          "horizontal": true
+        }
+      },
+      {
+        "id": 8,
+        "type": "table",
+        "title": "Tables",
+        "gridPos": {
+          "x": 0,
+          "y": 12,
+          "w": 24,
+          "h": 9
+        },
+        "datasource": "postgres",
+        "targets": [
+          {
+            "refId": "A",
+            "rawSql": "SELECT schemaname || '.' || relname AS \"table\", pg_size_pretty(pg_total_relation_size(relid)) AS size, n_live_tup AS rows, n_dead_tup AS dead_rows, seq_scan AS sequential_scans, coalesce(idx_scan, 0) AS index_scans, greatest(last_vacuum, last_autovacuum) AS last_vacuum FROM pg_stat_user_tables ORDER BY pg_total_relation_size(relid) DESC LIMIT 25"
+          }
+        ]
+      }
+    ]
+  }
+}

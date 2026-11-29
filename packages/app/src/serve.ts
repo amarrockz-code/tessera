@@ -42,7 +42,8 @@ export function configFromEnv(env: NodeJS.ProcessEnv = process.env): ServeOption
 /** Starts the app on node:http. Resolves once it is listening; stops cleanly on SIGINT/SIGTERM. */
 export async function serve(options: ServeOptions): Promise<http.Server> {
   const app = await createApp(options);
-  const handler = nodeHandler(app, options.publicOrigin ? { publicOrigin: options.publicOrigin } : {});
+  // Imported Grafana dashboards can be large (Node Exporter Full is ~0.5 MB).
+  const handler = nodeHandler(app, { maxBodyBytes: 10_000_000, ...(options.publicOrigin && { publicOrigin: options.publicOrigin }) });
   const server = http.createServer((req, res) => {
     handler(req, res).catch((err: unknown) => {
       console.error('[tessera-app]', err);

@@ -1,0 +1,210 @@
+{
+  "id": "prometheus-targets",
+  "title": "Prometheus: targets and scrapes",
+  "description": "Which targets are up, how long scrapes take and how many samples they bring. Uses only metrics every Prometheus records about its own scrapes.",
+  "datasources": [
+    {
+      "key": "prometheus",
+      "type": "prometheus",
+      "label": "Prometheus"
+    }
+  ],
+  "dashboard": {
+    "uid": "prometheus-targets",
+    "schemaVersion": 1,
+    "access": {
+      "viewers": [
+        {
+          "role": "viewer"
+        }
+      ]
+    },
+    "title": "Prometheus: targets and scrapes",
+    "time": {
+      "from": "now-6h",
+      "to": "now"
+    },
+    "variables": [
+      {
+        "name": "job",
+        "label": "Job",
+        "type": "query",
+        "datasource": "prometheus",
+        "query": {
+          "refId": "options",
+          "labelValues": "job",
+          "match": "up"
+        },
+        "multi": true
+      }
+    ],
+    "panels": [
+      {
+        "id": 1,
+        "type": "stat",
+        "title": "Targets up",
+        "gridPos": {
+          "x": 0,
+          "y": 0,
+          "w": 6,
+          "h": 4
+        },
+        "datasource": "prometheus",
+        "targets": [
+          {
+            "refId": "A",
+            "expr": "sum(up{job=~\"$job\"}) or vector(0)",
+            "instant": true
+          }
+        ],
+        "options": {
+          "color": "good"
+        }
+      },
+      {
+        "id": 2,
+        "type": "stat",
+        "title": "Targets down",
+        "gridPos": {
+          "x": 6,
+          "y": 0,
+          "w": 6,
+          "h": 4
+        },
+        "datasource": "prometheus",
+        "targets": [
+          {
+            "refId": "A",
+            "expr": "count(up{job=~\"$job\"} == 0) or vector(0)",
+            "instant": true
+          }
+        ],
+        "options": {
+          "color": "critical"
+        }
+      },
+      {
+        "id": 3,
+        "type": "stat",
+        "title": "Slowest scrape",
+        "gridPos": {
+          "x": 12,
+          "y": 0,
+          "w": 6,
+          "h": 4
+        },
+        "datasource": "prometheus",
+        "targets": [
+          {
+            "refId": "A",
+            "expr": "max(scrape_duration_seconds{job=~\"$job\"})",
+            "instant": true
+          }
+        ],
+        "options": {
+          "unit": "s",
+          "decimals": 3
+        }
+      },
+      {
+        "id": 4,
+        "type": "stat",
+        "title": "Samples per scrape",
+        "gridPos": {
+          "x": 18,
+          "y": 0,
+          "w": 6,
+          "h": 4
+        },
+        "datasource": "prometheus",
+        "targets": [
+          {
+            "refId": "A",
+            "expr": "sum(scrape_samples_scraped{job=~\"$job\"})",
+            "instant": true
+          }
+        ]
+      },
+      {
+        "id": 5,
+        "type": "timeseries",
+        "title": "Targets up by job",
+        "gridPos": {
+          "x": 0,
+          "y": 4,
+          "w": 12,
+          "h": 8
+        },
+        "datasource": "prometheus",
+        "targets": [
+          {
+            "refId": "A",
+            "expr": "sum by (job) (up{job=~\"$job\"})",
+            "legendFormat": "{{job}}"
+          }
+        ]
+      },
+      {
+        "id": 6,
+        "type": "timeseries",
+        "title": "Scrape duration (s)",
+        "gridPos": {
+          "x": 12,
+          "y": 4,
+          "w": 12,
+          "h": 8
+        },
+        "datasource": "prometheus",
+        "targets": [
+          {
+            "refId": "A",
+            "expr": "max by (job) (scrape_duration_seconds{job=~\"$job\"})",
+            "legendFormat": "{{job}}"
+          }
+        ]
+      },
+      {
+        "id": 7,
+        "type": "timeseries",
+        "title": "Samples scraped",
+        "gridPos": {
+          "x": 0,
+          "y": 12,
+          "w": 12,
+          "h": 8
+        },
+        "datasource": "prometheus",
+        "targets": [
+          {
+            "refId": "A",
+            "expr": "sum by (job) (scrape_samples_scraped{job=~\"$job\"})",
+            "legendFormat": "{{job}}"
+          }
+        ],
+        "options": {
+          "area": true
+        }
+      },
+      {
+        "id": 8,
+        "type": "table",
+        "title": "Targets",
+        "gridPos": {
+          "x": 12,
+          "y": 12,
+          "w": 12,
+          "h": 8
+        },
+        "datasource": "prometheus",
+        "targets": [
+          {
+            "refId": "A",
+            "expr": "up{job=~\"$job\"}",
+            "legendFormat": "{{job}} {{instance}}",
+            "instant": true
+          }
+        ]
+      }
+    ]
+  }
+}

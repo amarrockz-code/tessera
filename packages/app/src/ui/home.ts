@@ -1,6 +1,6 @@
 import { LitElement, css, html, nothing, type TemplateResult } from 'lit';
 import {
-  ApiError, get, isEditor, message, navigate, newUid, post, request,
+  get, isEditor, message, navigate, newUid, post, request,
   type DashboardItem, type Folder, type Library, type SessionUser,
 } from './api.js';
 import { controls, dialogStyles, openDialogs } from './styles.js';
@@ -9,8 +9,7 @@ type Dialog =
   | { kind: 'new-dashboard' }
   | { kind: 'new-folder' }
   | { kind: 'rename-folder'; folder: Folder }
-  | { kind: 'delete-folder'; folder: Folder }
-  | { kind: 'import-copy'; dashboard: Record<string, unknown> };
+  | { kind: 'delete-folder'; folder: Folder };
 
 /** Viewers of a new dashboard: everyone with the viewer role. Editors and admins see every dashboard. */
 const DEFAULT_ACCESS = { viewers: [{ role: 'viewer' }] };
@@ -27,6 +26,7 @@ export class TesseraHomePage extends LitElement {
     error: { state: true },
     dialogError: { state: true },
     busy: { state: true },
+    importing: { state: true },
   };
   declare user: SessionUser;
   declare query: string;
@@ -37,6 +37,8 @@ export class TesseraHomePage extends LitElement {
   declare error: string;
   declare dialogError: string;
   declare busy: boolean;
+  /** The import dialog is a lazy chunk: true once it has loaded and is open. */
+  declare importing: boolean;
 
   constructor() {
     super();
@@ -48,6 +50,7 @@ export class TesseraHomePage extends LitElement {
     this.error = '';
     this.dialogError = '';
     this.busy = false;
+    this.importing = false;
   }
 
   static override styles = [controls, dialogStyles, css`
@@ -63,7 +66,6 @@ export class TesseraHomePage extends LitElement {
     .star[aria-pressed='true'] { box-shadow: none; color: #d4a017; }
     .empty { color: var(--tessera-text-muted); padding: 4px 2px; }
     .folder-tools { display: flex; gap: 4px; }
-    input[type='file'] { display: none; }
   `];
 
   override connectedCallback() {
@@ -132,36 +134,13 @@ export class TesseraHomePage extends LitElement {
     navigate(this, `/d/${uid}`);
   }
 
-  /** Imports a dashboard file under its own uid; when that uid exists, offers a copy. */
-  private async importFile(e: Event) {
-    const input = e.target as HTMLInputElement;
-    const file = input.files?.[0];
-    input.value = '';
-    if (!file) return;
-    this.error = '';
+  private async openImport() {
     try {
-      const parsed = JSON.parse(await file.text()) as Record<string, unknown>;
-      const dashboard = (parsed.dashboard && typeof parsed.dashboard === 'object' ? parsed.dashboard : parsed) as Record<string, unknown>;
-      if (typeof dashboard.uid !== 'string' || typeof dashboard.title !== 'string') throw new Error('That file is not a Tessera dashboard (no uid or title)');
-      delete dashboard.version;
-      try {
-        await request('PUT', `/tessera/dashboards/${encodeURIComponent(dashboard.uid)}`, { dashboard, expectedVersion: 0 });
-        navigate(this, `/d/${dashboard.uid}`);
-      } catch (err) {
-        if (err instanceof ApiError && err.status === 409) this.dialog = { kind: 'import-copy', dashboard };
-        else throw err;
-      }
+      await import('./import-dialog.js');
+      this.importing = true;
     } catch (err) {
-      this.error = `Not imported: ${message(err)}`;
+      this.error = `Could not open the import: ${message(err)}`;
     }
-  }
-
-  private async importCopy(dashboard: Record<string, unknown>) {
-    const title = `${String(dashboard.title)} (copy)`;
-    const uid = newUid(title);
-    await request('PUT', `/tessera/dashboards/${uid}`, { dashboard: { ...dashboard, uid, title }, expectedVersion: 0 });
-    this.close();
-    navigate(this, `/d/${uid}`);
   }
 
   private row(d: DashboardItem, where?: string): TemplateResult {
@@ -177,6 +156,16 @@ export class TesseraHomePage extends LitElement {
   private folderTitle(uid: string) {
     const id = this.library.placement[uid];
     return this.library.folders.find((f) => f.id === id)?.title;
+  }
+
+  private renderImport(): TemplateResult | typeof nothing {
+    if (!this.importing) return nothing;
+    return html`<tessera-import-dialog .folders=${this.library.folders}
+      @close=${() => (this.importing = false)}
+      @imported=${(e: CustomEvent<{ uid: string }>) => {
+        this.importing = false;
+        navigate(this, `/d/${encodeURIComponent(e.detail.uid)}`);
+      }}></tessera-import-dialog>`;
   }
 
   private renderDialog(): TemplateResult | typeof nothing {
@@ -211,7 +200,7 @@ export class TesseraHomePage extends LitElement {
           <label>Title<input name="title" required maxlength="100" .value=${folder?.title ?? ''} /></label>
           ${err}${buttons(folder ? 'Rename' : 'Create')}
         </form>`;
-    } else if (d.kind === 'delete-folder') {
+    } else {
       body = html`<h2>Delete folder</h2>
         <form @submit=${(e: Event) => this.act(e, async () => {
           await request('DELETE', `/api/folders/${d.folder.id}`);
@@ -220,12 +209,6 @@ export class TesseraHomePage extends LitElement {
         })}>
           <p>Delete the folder “${d.folder.title}”? Only an empty folder can be deleted.</p>
           ${err}${buttons('Delete', 'danger')}
-        </form>`;
-    } else {
-      body = html`<h2>Dashboard exists</h2>
-        <form @submit=${(e: Event) => this.act(e, () => this.importCopy(d.dashboard))}>
-          <p>A dashboard with the id “${String(d.dashboard.uid)}” exists. Import this file as a copy?</p>
-          ${err}${buttons('Import as a copy')}
         </form>`;
     }
     return html`<dialog aria-label=${d.kind} @close=${() => this.close()}>${body}</dialog>`;
@@ -244,8 +227,7 @@ export class TesseraHomePage extends LitElement {
       <span class="spacer"></span>
       ${editor ? html`<button @click=${() => (this.dialog = { kind: 'new-folder' })}>New folder</button>` : nothing}
       ${this.canCreate
-        ? html`<button @click=${() => this.renderRoot.querySelector<HTMLInputElement>('input[type=file]')?.click()}>Import JSON</button>
-            <input type="file" accept="application/json,.json" aria-label="Dashboard file" @change=${this.importFile} />
+        ? html`<button @click=${this.openImport}>Import</button>
             <button class="primary" @click=${() => (this.dialog = { kind: 'new-dashboard' })}>New dashboard</button>`
         : nothing}
     </div>
@@ -257,7 +239,7 @@ export class TesseraHomePage extends LitElement {
         <section aria-label="Search results">
           <h2>${found.length} ${found.length === 1 ? 'dashboard matches' : 'dashboards match'} “${this.query.trim()}”</h2>
           <ul>${found.map((d) => this.row(d, this.folderTitle(d.uid)))}</ul>
-        </section>${this.renderDialog()}`;
+        </section>${this.renderDialog()}${this.renderImport()}`;
     }
 
     const starred = this.library.starred.map((u) => byUid.get(u)).filter((d): d is DashboardItem => !!d);
@@ -286,6 +268,6 @@ export class TesseraHomePage extends LitElement {
           ? html`<ul>${general.map((d) => this.row(d))}</ul>`
           : html`<p class="empty">${all.length ? 'Every dashboard is in a folder.' : editor ? 'No dashboards yet. Create the first one.' : 'No dashboards are shared with you yet.'}</p>`}
       </section>
-      ${this.renderDialog()}`;
+      ${this.renderDialog()}${this.renderImport()}`;
   }
 }

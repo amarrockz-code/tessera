@@ -40,6 +40,15 @@ const fakeSql: DatasourcePlugin<unknown, { rawSql?: string }> = {
   }),
 };
 
+/** A Grafana dashboard file: a SQL stat on a datasource named "Main DB", and a text panel. */
+const GRAFANA = {
+  uid: 'from-grafana', title: 'From Grafana', schemaVersion: 39, templating: { list: [] },
+  panels: [
+    { type: 'stat', title: 'Seven', gridPos: { x: 0, y: 0, w: 6, h: 4 }, datasource: 'Main DB', targets: [{ refId: 'A', rawSql: 'SELECT 7' }] },
+    { type: 'text', title: 'Note', gridPos: { x: 6, y: 0, w: 6, h: 4 } },
+  ],
+};
+
 /** A dashboard file to import: one stat panel and a single-choice variable. */
 const KPIS = {
   uid: 'kpis', title: 'KPIs', schemaVersion: 1, time: { from: 'now-24h', to: 'now' },
@@ -178,8 +187,16 @@ describe.skipIf(!ready)('standalone app (browser)', () => {
     await expect.poll(() => new URL(page.url()).pathname).toMatch(/^\/d\/revenue-[a-z0-9]{4}$/);
     await page.getByRole('navigation', { name: 'Breadcrumb' }).filter({ hasText: 'Sales' }).waitFor();
 
+    // Import a Tessera file: its datasource "db" exists here, so it is already chosen.
     await menu().getByRole('link', { name: 'Dashboards' }).click();
-    await page.locator('input[type=file]').setInputFiles({ name: 'kpis.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(KPIS)) });
+    await page.getByRole('button', { name: 'Import' }).click();
+    const imp = page.getByRole('dialog', { name: 'Import a dashboard' });
+    await imp.getByRole('listitem').first().waitFor(); // templates listed
+    await imp.getByRole('tab', { name: 'File' }).click();
+    await imp.locator('input[type=file]').setInputFiles({ name: 'kpis.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(KPIS)) });
+    await imp.getByRole('heading', { name: 'Tessera dashboard: KPIs' }).waitFor();
+    expect(await imp.getByLabel('Datasource for db (exists here)').inputValue()).toBe('db');
+    await imp.getByRole('button', { name: 'Create dashboard' }).click();
     await expect.poll(() => new URL(page.url()).pathname).toBe('/d/kpis');
 
     // The dashboard page: the element shows the panel; time range and variable go into the URL.
@@ -211,6 +228,22 @@ describe.skipIf(!ready)('standalone app (browser)', () => {
     await page.getByLabel('Search dashboards').fill('kpi');
     await page.getByRole('heading', { name: /1 dashboard matches/ }).waitFor();
     expect(new URL(page.url()).searchParams.get('q')).toBe('kpi');
+
+    // Import a Grafana file: its datasource must be chosen before it can be created.
+    await page.getByLabel('Search dashboards').fill('');
+    await page.getByRole('button', { name: 'Import' }).click();
+    await imp.getByRole('tab', { name: 'File' }).click();
+    await imp.locator('input[type=file]').setInputFiles({ name: 'g.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(GRAFANA)) });
+    await imp.getByRole('heading', { name: 'Grafana dashboard: From Grafana' }).waitFor();
+    await imp.getByText('1 thing could not be carried over').click();
+    await imp.getByText('Text panels skipped: Tessera has no text panel').waitFor();
+    expect(await imp.getByRole('button', { name: 'Create dashboard' }).isDisabled()).toBe(true);
+    await imp.getByLabel('Datasource for Main DB').selectOption('db');
+    await imp.getByLabel('Title').fill('Converted');
+    await imp.getByRole('button', { name: 'Create dashboard' }).click();
+    await expect.poll(() => new URL(page.url()).pathname).toBe('/d/from-grafana');
+    await page.locator('tessera-panel').getByText('7').waitFor();
+    await page.locator('tessera-dashboard').getByRole('heading', { name: 'Converted' }).waitFor();
 
     // Vera sees KPIs (listed by name) and Revenue (viewer role), and no editing or admin controls.
     await page.getByRole('button', { name: 'Sign out' }).click();

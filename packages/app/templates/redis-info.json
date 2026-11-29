@@ -1,0 +1,145 @@
+{
+  "id": "redis-info",
+  "title": "Redis: server info",
+  "description": "Keys, memory, clients and server details from INFO. The Redis datasource needs \"Allow server info\" turned on.",
+  "datasources": [
+    {
+      "key": "redis",
+      "type": "redis",
+      "label": "Redis"
+    }
+  ],
+  "dashboard": {
+    "uid": "redis-info",
+    "schemaVersion": 1,
+    "access": {
+      "viewers": [
+        {
+          "role": "viewer"
+        }
+      ]
+    },
+    "title": "Redis: server info",
+    "time": {
+      "from": "now-1h",
+      "to": "now"
+    },
+    "variables": [],
+    "panels": [
+      {
+        "id": 1,
+        "type": "stat",
+        "title": "Keys",
+        "gridPos": {
+          "x": 0,
+          "y": 0,
+          "w": 6,
+          "h": 4
+        },
+        "datasource": "redis",
+        "targets": [
+          {
+            "refId": "A",
+            "mode": "info",
+            "section": "dbsize"
+          }
+        ]
+      },
+      {
+        "id": 2,
+        "type": "table",
+        "title": "Memory",
+        "gridPos": {
+          "x": 6,
+          "y": 0,
+          "w": 9,
+          "h": 8
+        },
+        "datasource": "redis",
+        "targets": [
+          {
+            "refId": "A",
+            "mode": "info",
+            "section": "memory"
+          }
+        ]
+      },
+      {
+        "id": 3,
+        "type": "table",
+        "title": "Clients",
+        "gridPos": {
+          "x": 15,
+          "y": 0,
+          "w": 9,
+          "h": 8
+        },
+        "datasource": "redis",
+        "targets": [
+          {
+            "refId": "A",
+            "mode": "info",
+            "section": "clients"
+          }
+        ]
+      },
+      {
+        "id": 4,
+        "type": "table",
+        "title": "Keyspace",
+        "gridPos": {
+          "x": 0,
+          "y": 4,
+          "w": 6,
+          "h": 4
+        },
+        "datasource": "redis",
+        "targets": [
+          {
+            "refId": "A",
+            "mode": "info",
+            "section": "keyspace"
+          }
+        ]
+      },
+      {
+        "id": 5,
+        "type": "table",
+        "title": "Stats",
+        "gridPos": {
+          "x": 0,
+          "y": 8,
+          "w": 12,
+          "h": 10
+        },
+        "datasource": "redis",
+        "targets": [
+          {
+            "refId": "A",
+            "mode": "info",
+            "section": "stats"
+          }
+        ]
+      },
+      {
+        "id": 6,
+        "type": "table",
+        "title": "Server",
+        "gridPos": {
+          "x": 12,
+          "y": 8,
+          "w": 12,
+          "h": 10
+        },
+        "datasource": "redis",
+        "targets": [
+          {
+            "refId": "A",
+            "mode": "info",
+            "section": "server"
+          }
+        ]
+      }
+    ]
+  }
+}

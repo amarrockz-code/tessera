@@ -197,6 +197,16 @@ sudo systemctl restart tessera-app      # migrations run on start
 
 **Rotate the secret key:** put a new key first (`TESSERA_SECRET_KEYS=k2:<new>,k1:<old>`), restart, run `sudo -u tessera tessera-app rotate-keys --env-file /etc/tessera/app.env`, then remove `k1` and restart.
 
+## Import and templates
+
+**Import** on the Dashboards page (editors and admins) takes a dashboard from three places:
+
+- **Templates** that come with the app: PostgreSQL database health, MySQL tables and storage, Prometheus targets and scrapes, Linux host (node_exporter), Redis server info.
+- **A file** exported from Tessera or from Grafana.
+- **grafana.com**: a dashboard id such as `1860`, or its address. The server downloads it from grafana.com, the only host it contacts for this, so the server needs outgoing HTTPS.
+
+Then you pick which of your datasources each of its datasources should use (the app pre-picks one when it is the only one of that type), a title and a folder. Grafana dashboards are converted. Anything that can't be carried over, such as text panels, transformations or plugin panels, is listed before you create it. Imported dashboards are ordinary dashboards: edit them like any other.
+
 ## Roles
 
 | Role | Can |

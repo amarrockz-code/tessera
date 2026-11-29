@@ -33,7 +33,8 @@
   "files": [
     "dist",
     "public",
-    "deploy"
+    "deploy",
+    "templates"
   ],
   "scripts": {
     "build": "node -e \"require('fs').rmSync('dist',{recursive:true,force:true})\" && tsup",
@@ -41,6 +42,7 @@
     "start": "node dist/cli.js serve"
   },
   "dependencies": {
+    "@tesserajs/core": "workspace:*",
     "@tesserajs/datasource-mysql": "workspace:*",
     "@tesserajs/datasource-postgres": "workspace:*",
     "@tesserajs/datasource-prometheus": "workspace:*",
@@ -50,7 +52,6 @@
     "pg": "^8.23.1"
   },
   "devDependencies": {
-    "@tesserajs/core": "workspace:*",
     "@tesserajs/element": "workspace:*",
     "@types/pg": "^8.23.1",
     "lit": "^3.3.3"
