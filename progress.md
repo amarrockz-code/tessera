@@ -40,5 +40,12 @@
 ## Phase 2: editor
 - [x] server: dashboard CRUD, versions, /query/adhoc, datasource CRUD (`validateDashboard` in core; routes tested in-memory and end to end on live Postgres) {priority: medium, status: done}
 - [ ] Other processes keep a stale connection after a datasource edit; reconnect on `updatedAt` change if multi-process hosts need it {priority: low, status: pending}
+- [ ] element: neomorphic light and dark theme presets on the `--tessera-*` variables (default look; more themes later) {priority: high, status: pending}
+- [ ] editor: edit mode on `<tessera-dashboard>`: grid drag/resize, add/remove panels, save with conflict handling, version history and restore {priority: high, status: pending}
+- [ ] editor: panel editor (type, title, options) with live preview through /query/adhoc {priority: high, status: pending}
+- [ ] editor: query editors from plugin querySchema; SQL editor with macro/variable/table autocomplete {priority: medium, status: pending}
+- [ ] editor: variables editor {priority: medium, status: pending}
+- [ ] editor: datasource admin (list, add/edit from configSchema, secrets write-only, test connection) {priority: medium, status: pending}
+- [ ] demo + myrooots: Postgres store and editor in apps/demo, then the myrooots admin pilot (done when a `dashboard.edit` role, not only superadmin, builds a dashboard without JSON) {priority: medium, status: pending}
 - [x] server: Postgres store + `tessera migrate`, secret encryption with key ids (`@tesserajs/store-postgres`; `WritableDashboardStore`/`DatasourceStore` contracts and `createKeyring` in server; live tests in throwaway schemas) {priority: high, status: done}
 - [ ] Publish `@tesserajs/store-postgres` once by hand (`npm publish` from packages/store-postgres after build), then `npm trust github` it so later releases go through the workflow {priority: medium, status: pending}
