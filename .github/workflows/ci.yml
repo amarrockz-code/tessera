@@ -19,9 +19,9 @@ jobs:
       TESSERA_TEST_REDIS_URL: redis://localhost:6379/15
       TESSERA_TEST_PROM_URL: http://127.0.0.1:9090
     steps:
-      - uses: actions/checkout@v4
-      - uses: pnpm/action-setup@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
         with:
           node-version: 22
           cache: pnpm
