@@ -26,6 +26,24 @@ export interface DatasourceInstance<Q> {
   query(query: Q, ctx: QueryContext): Promise<DataFrame[]>;
   testConnection(): Promise<TestResult>;
   dispose(): Promise<void>;
+  /** Tables and columns this connection can read, for the editor's SQL autocomplete. Optional. */
+  schema?(signal: AbortSignal): Promise<SchemaInfo>;
+}
+
+export interface SchemaInfo {
+  /** Names as a query would write them: "orders", or "audit.events" outside the default schema. */
+  tables: Array<{ name: string; columns: Array<{ name: string; type: string }> }>;
+}
+
+/** Groups (table, column, type) rows, as information_schema returns them, into SchemaInfo. */
+export function schemaFromRows(rows: Array<[string, string, string]>): SchemaInfo {
+  const tables = new Map<string, Array<{ name: string; type: string }>>();
+  for (const [table, name, type] of rows) {
+    let cols = tables.get(table);
+    if (!cols) tables.set(table, (cols = []));
+    cols.push({ name, type });
+  }
+  return { tables: [...tables].map(([name, columns]) => ({ name, columns })) };
 }
 
 /**

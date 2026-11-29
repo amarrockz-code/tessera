@@ -1,11 +1,18 @@
 import { LitElement, css, html, type PropertyValues } from 'lit';
-import type { DataFrame, Panel } from '@tesserajs/core';
+import type { DataFrame, Panel, VariableDef } from '@tesserajs/core';
 import { loadRenderer, readTheme, type PanelRenderer } from '@tesserajs/viz';
+import { resolveMode, themeStyles } from './theme.js';
 
 interface QueryResponse {
   results?: Array<{ refId: string; frames?: DataFrame[]; error?: string }>;
   error?: string;
 }
+
+/**
+ * How a panel gets its data. saved: the server runs the saved query (viewers). adhoc: the
+ * editor's unsaved query, sent to /query/adhoc (needs query.adhoc). blocked: unsaved, no preview.
+ */
+export type PanelQueryMode = 'saved' | 'adhoc' | 'blocked';
 
 /** One panel: queries only once visible, redraws on theme change without refetching. */
 export class TesseraPanel extends LitElement {
@@ -18,6 +25,8 @@ export class TesseraPanel extends LitElement {
     vars: { attribute: false },
     themeVersion: { type: Number },
     refreshKey: { type: Number },
+    query: { attribute: false },
+    variables: { attribute: false },
     state: { state: true },
     message: { state: true },
   };
@@ -30,6 +39,9 @@ export class TesseraPanel extends LitElement {
   declare vars: Record<string, unknown>;
   declare themeVersion: number;
   declare refreshKey: number;
+  declare query: PanelQueryMode;
+  /** The dashboard's variable definitions; sent with adhoc queries. */
+  declare variables: VariableDef[];
   declare state: 'idle' | 'loading' | 'ready' | 'error';
   declare message: string;
 
@@ -39,6 +51,8 @@ export class TesseraPanel extends LitElement {
   private abort?: AbortController;
   private io?: IntersectionObserver;
   private ro?: ResizeObserver;
+  private queryKey = '';
+  private viewKey = '';
 
   constructor() {
     super();
@@ -46,18 +60,20 @@ export class TesseraPanel extends LitElement {
     this.message = '';
     this.themeVersion = 0;
     this.refreshKey = 0;
+    this.query = 'saved';
+    this.variables = [];
   }
 
-  static override styles = css`
+  static override styles = [themeStyles, css`
     :host {
       display: flex;
       flex-direction: column;
       min-width: 0;
       min-height: 0;
-      background: var(--tessera-panel-bg, #fff);
-      border: var(--tessera-panel-border, 1px solid var(--tessera-border, #d0d7de));
-      border-radius: var(--tessera-radius, 8px);
-      box-shadow: var(--tessera-panel-shadow, none);
+      background: var(--tsr-panel-bg);
+      border: var(--tsr-panel-border);
+      border-radius: var(--tsr-radius);
+      box-shadow: var(--tsr-panel-shadow);
       overflow: hidden;
     }
     header {
@@ -67,13 +83,13 @@ export class TesseraPanel extends LitElement {
       padding: 8px 12px 0;
       font-size: 13px;
       font-weight: 600;
-      color: var(--tessera-text, #1f2328);
+      color: var(--tsr-text);
     }
     header .title { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
     .spinner {
       width: 10px; height: 10px; border-radius: 50%;
-      border: 2px solid var(--tessera-border, #d0d7de);
-      border-top-color: var(--tessera-palette-1, #4e79a7);
+      border: 2px solid var(--tsr-border);
+      border-top-color: var(--tsr-accent);
       animation: spin 0.8s linear infinite;
     }
     @keyframes spin { to { transform: rotate(360deg); } }
@@ -81,13 +97,15 @@ export class TesseraPanel extends LitElement {
     .canvas { position: absolute; inset: 8px 12px 10px; }
     .note {
       position: absolute; inset: 0; display: flex; align-items: center; justify-content: center;
-      padding: 12px; text-align: center; font-size: 12px; color: var(--tessera-text-muted, #656d76);
+      padding: 12px; text-align: center; font-size: 12px; color: var(--tsr-text-muted);
     }
-    .note.error { color: var(--tessera-critical, #cf222e); }
-  `;
+    .note.error { color: var(--tsr-critical); }
+  `];
 
   override connectedCallback() {
     super.connectedCallback();
+    // Inside <tessera-dashboard> the theme is inherited; on its own, a panel picks one itself.
+    if (!getComputedStyle(this).getPropertyValue('--tsr-text').trim()) this.dataset.mode = resolveMode(this.getAttribute('theme'));
     this.io = new IntersectionObserver((entries) => {
       if (entries.some((e) => e.isIntersecting) && !this.visible) {
         this.visible = true;
@@ -109,9 +127,26 @@ export class TesseraPanel extends LitElement {
   }
 
   protected override updated(changed: PropertyValues) {
+    // A panel that only moved or was resized keeps its data; a new query or visual does not.
+    const queryKey = JSON.stringify([this.panel?.datasource, this.panel?.targets, this.query, this.query === 'adhoc' ? this.variables : 0]);
+    const viewKey = JSON.stringify([this.panel?.type, this.panel?.options]);
+    const queryChanged = this.queryKey !== '' && queryKey !== this.queryKey;
+    const viewChanged = this.viewKey !== '' && viewKey !== this.viewKey;
+    this.queryKey = queryKey;
+    this.viewKey = viewKey;
     // Initial values arrive with `undefined` as the old value; the first fetch waits for visibility instead.
-    const refetch = ['timeFrom', 'timeTo', 'vars', 'refreshKey', 'panel'].some((k) => changed.has(k) && changed.get(k) !== undefined);
+    const refetch = queryChanged || ['timeFrom', 'timeTo', 'vars', 'refreshKey'].some((k) => changed.has(k) && changed.get(k) !== undefined);
+    if (viewChanged) {
+      this.renderer?.dispose();
+      this.renderer = undefined;
+    }
     if (refetch && this.visible) void this.fetchData();
+    else if (viewChanged && this.state === 'ready') {
+      this.draw().catch((err: unknown) => {
+        this.state = 'error';
+        this.message = err instanceof Error ? err.message : String(err);
+      });
+    }
     else if (changed.has('themeVersion') && this.renderer) this.renderer.update(this.frames, readTheme(this));
   }
 
@@ -119,20 +154,31 @@ export class TesseraPanel extends LitElement {
     this.abort?.abort();
     const ac = new AbortController();
     this.abort = ac;
+    if (this.query === 'blocked') {
+      this.state = 'error';
+      this.message = 'Save to see the results of this changed query (previewing unsaved queries needs the query.adhoc permission)';
+      return;
+    }
+    // A new panel before its query is written: nothing to run yet.
+    if (this.query === 'adhoc' && (this.panel.targets ?? []).every((t) => Object.keys(t).every((k) => k === 'refId'))) {
+      this.state = 'error';
+      this.message = 'No query yet: write one, then Run';
+      return;
+    }
     this.state = 'loading';
     try {
-      const res = await fetch(`${this.api}/query`, {
+      const common = { timeRange: { from: this.timeFrom, to: this.timeTo }, vars: this.vars, maxDataPoints: Math.max(100, Math.round(this.clientWidth)) };
+      const adhoc = this.query === 'adhoc';
+      const res = await fetch(`${this.api}/query${adhoc ? '/adhoc' : ''}`, {
         method: 'POST',
         headers: { 'content-type': 'application/json' },
         credentials: 'same-origin',
         signal: ac.signal,
-        body: JSON.stringify({
-          dashboardUid: this.dashboardUid,
-          panelId: this.panel.id,
-          timeRange: { from: this.timeFrom, to: this.timeTo },
-          vars: this.vars,
-          maxDataPoints: Math.max(100, Math.round(this.clientWidth)),
-        }),
+        body: JSON.stringify(
+          adhoc
+            ? { ...common, datasource: this.panel.datasource, targets: this.panel.targets, variables: this.variables }
+            : { ...common, dashboardUid: this.dashboardUid, panelId: this.panel.id },
+        ),
       });
       const body = (await res.json()) as QueryResponse;
       if (!res.ok) throw new Error(body.error ?? `HTTP ${res.status}`);
@@ -156,7 +202,9 @@ export class TesseraPanel extends LitElement {
     }
     const factory = await loadRenderer(this.panel.type);
     await this.updateComplete;
+    if (this.renderer) return; // another draw finished first
     const host = this.renderRoot.querySelector('.canvas') as HTMLElement;
+    host.replaceChildren();
     this.renderer = factory(host, { type: this.panel.type, options: this.panel.options }, this.frames, theme);
   }
 

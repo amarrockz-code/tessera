@@ -146,6 +146,11 @@ describe.skipIf(!roUrl || !rwUrl)('mysql datasource (live)', () => {
     }
   });
 
+  it('lists the tables and columns the user can read', async () => {
+    const { tables } = await ro.schema!(new AbortController().signal);
+    expect(tables.find((t) => t.name === 'events')?.columns.map((c) => c.name)).toEqual(['t', 'region', 'tenant', 'n', 'amount', 'note']);
+  });
+
   it('testConnection accepts a SELECT-only user and rejects one that can write', async () => {
     expect(await ro.testConnection()).toEqual({ ok: true, message: 'Connected with a read-only user' });
     const res = await rw.testConnection();

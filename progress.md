@@ -38,5 +38,19 @@
 - [x] apps/demo: MySQL shop and Prometheus self-monitoring dashboards; local MySQL on :3106 and Prometheus on :3107 (user-space installs under ~/.local/opt) {priority: medium, status: done}
 
 ## Phase 2: editor
-- [ ] server: dashboard CRUD, versions, /query/adhoc, datasource CRUD {priority: medium, status: pending}
-- [ ] server: Postgres store + `tessera migrate`, secret encryption with key ids {priority: high, status: pending}
+- [x] server: dashboard CRUD, versions, /query/adhoc, datasource CRUD (`validateDashboard` in core; routes tested in-memory and end to end on live Postgres) {priority: medium, status: done}
+- [ ] Other processes keep a stale connection after a datasource edit; reconnect on `updatedAt` change if multi-process hosts need it {priority: low, status: pending}
+- [x] element: neomorphic light and dark themes as the default look (`theme` attribute: auto/light/dark; every `--tessera-*` variable still overrides; `THEMES` in element/src/theme.ts for more). Viewer budget 12.1 → 14.9 KB gz: themes ~1.5 KB, Lit now a chunk shared with the lazy editor ~1 KB {priority: high, status: done}
+- [x] editor: edit mode on `<tessera-dashboard>` (lazy chunk, 12.6 KB gz): drag/resize with push-down and gravity, keyboard move/resize, add/duplicate/remove, save with 409 handling (load theirs / save over), history and restore; browser-tested {priority: high, status: done}
+- [x] editor: panel editor (type, title, per-type options + JSON) with live preview through /query/adhoc; unchanged queries preview as saved, no query.adhoc shows a save-to-see note {priority: high, status: done}
+- [x] editor: query forms from plugin querySchema (oneOf variants, enums, booleans, numbers, lists, JSON fallback); SQL autocomplete of tables/columns/aliases/keywords/$variables/macros via `GET /datasources/:id/schema` (plugin `schema()`, Postgres + MySQL) {priority: medium, status: done}
+- [ ] editor: PromQL autocomplete (metric and label names from the Prometheus API) {priority: low, status: pending}
+- [ ] editor: undo/redo in edit mode {priority: low, status: pending}
+- [x] editor: variables editor (custom, query with options preview, textbox, identifier; checked with validateDashboard's rules); textbox variables shown in the viewer bar; a failing query variable no longer stops a dashboard opening (`variableErrors`) {priority: medium, status: done}
+- [x] editor: datasource admin (editor chunk now ~21 KB gz, budget 40 KB with the viewer; viewer 15.4 KB) (list, add/edit from configSchema, secrets write-only, test connection, delete with in-use check; config datasources read-only) {priority: medium, status: done}
+- [x] demo: Postgres store (`DEMO_STORE_URL`, tessera_dev), editor role (dashboard.edit + query.adhoc), New dashboard via `createDashboard` + `canCreate`; browser-tested {priority: medium, status: done}
+- [ ] pilot host app admin pilot of the editor (done when a `dashboard.edit` role, not only superadmin, builds a dashboard without JSON) {priority: medium, status: pending}
+- [ ] editor: dashboard settings without JSON (access list / viewers, default time range, delete dashboard) {priority: low, status: pending}
+- [ ] editor: renaming a variable could offer to rewrite `$old` in the dashboard's queries {priority: low, status: pending}
+- [x] server: Postgres store + `tessera migrate`, secret encryption with key ids (`@tesserajs/store-postgres`; `WritableDashboardStore`/`DatasourceStore` contracts and `createKeyring` in server; live tests in throwaway schemas) {priority: high, status: done}
+- [ ] Publish `@tesserajs/store-postgres` once by hand (`npm publish` from packages/store-postgres after build), then `npm trust github` it so later releases go through the workflow {priority: medium, status: pending}

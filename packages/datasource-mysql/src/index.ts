@@ -5,9 +5,18 @@ import {
   mysqlDialect,
   SafeQueryError,
   type DatasourceInstance,
+  schemaFromRows,
   type DatasourcePlugin,
   type TestResult,
 } from '@tesserajs/server';
+
+/** Columns the editor's autocomplete gets at most; information_schema lists only what the role can read. */
+const SCHEMA_LIMIT = 5_000;
+const SCHEMA_SQL = `SELECT table_name AS t, column_name AS c, data_type AS d
+FROM information_schema.columns
+WHERE table_schema = DATABASE()
+ORDER BY table_name, ordinal_position
+LIMIT ${SCHEMA_LIMIT}`;
 
 export interface MysqlConfig {
   host: string;
@@ -166,6 +175,12 @@ const plugin: DatasourcePlugin<MysqlConfig, MysqlQuery> = {
           throw new SafeQueryError('Only SELECT, WITH, SHOW, DESCRIBE and EXPLAIN statements can run');
         }
         return [await runReadOnly(pool, text, values, { timeoutMs, rowLimit, signal: ctx.signal })];
+      },
+
+      async schema(signal) {
+        const f = await runReadOnly(pool, SCHEMA_SQL, [], { timeoutMs, rowLimit: SCHEMA_LIMIT, signal });
+        const [t, c, d] = f.fields.map((x) => x.values.map(String));
+        return schemaFromRows((t ?? []).map((name, i) => [name, c![i]!, d![i]!]));
       },
 
       async testConnection(): Promise<TestResult> {

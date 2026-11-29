@@ -65,6 +65,9 @@ importers:
       '@tesserajs/server':
         specifier: workspace:*
         version: link:../../packages/server
+      '@tesserajs/store-postgres':
+        specifier: workspace:*
+        version: link:../../packages/store-postgres
 
   packages/core: {}
 
@@ -159,6 +162,22 @@ importers:
       '@tesserajs/core':
         specifier: workspace:*
         version: link:../core
+
+  packages/store-postgres:
+    dependencies:
+      '@tesserajs/core':
+        specifier: workspace:*
+        version: link:../core
+      '@tesserajs/server':
+        specifier: workspace:*
+        version: link:../server
+      pg:
+        specifier: ^8.23.1
+        version: 8.23.1
+    devDependencies:
+      '@types/pg':
+        specifier: ^8.23.1
+        version: 8.23.1
 
   packages/viz:
     dependencies:

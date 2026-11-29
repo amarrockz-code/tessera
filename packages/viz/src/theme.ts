@@ -19,7 +19,9 @@ const FALLBACK_PALETTE = ['#4e79a7', '#f28e2b', '#59a14f', '#e15759', '#76b7b2',
 
 export function readTheme(el: Element): Theme {
   const cs = getComputedStyle(el);
-  const v = (name: string, fallback: string) => cs.getPropertyValue(name).trim() || fallback;
+  // --tsr-* are the element's resolved values (host variable, else the built-in theme).
+  const v = (name: string, fallback: string) =>
+    cs.getPropertyValue(name.replace('--tessera-', '--tsr-')).trim() || cs.getPropertyValue(name).trim() || fallback;
   const palette: string[] = [];
   for (let i = 1; i <= PALETTE_SIZE; i++) palette.push(v(`--tessera-palette-${i}`, FALLBACK_PALETTE[i - 1]!));
   return {
