@@ -2,7 +2,7 @@
 
 Tessera as a self-hosted dashboard app: sign-in, users and roles, dashboards with folders, stars and search, a drag-and-drop editor, and datasources (Postgres, MySQL, Redis, Prometheus). One Node process and one Postgres database.
 
-> Not on npm yet. Until the first release, run it from a clone of the repository with `pnpm app`.
+Two ways to run it: [on a Linux server with npm and systemd](#install-on-a-server), or [with Docker](#docker).
 
 ## What you need
 
@@ -97,6 +97,71 @@ dash.example.com {
 ```
 
 For nginx, see [`deploy/nginx.conf.example`](deploy/nginx.conf.example) (certificates from certbot).
+
+## Docker
+
+The image `ghcr.io/amarrockz-code/tessera-app` (linux/amd64 and linux/arm64) is the npm package on Node 22, running as a non-root user. Tags: the exact version (`0.1.0`), the minor line (`0.1`) and `latest`.
+
+**With a Postgres you already have:**
+
+```sh
+docker run --rm ghcr.io/amarrockz-code/tessera-app:0.1 gen-key      # a key for TESSERA_SECRET_KEYS
+
+docker run -d --name tessera --restart unless-stopped \
+  -p 127.0.0.1:3101:3101 \
+  -e TESSERA_STORE_URL='postgres://tessera_app:a-long-random-password@db.example.internal:5432/tessera_app' \
+  -e TESSERA_SECRET_KEYS='k1:<the key>' \
+  -e TESSERA_PUBLIC_ORIGIN='https://dash.example.com' \
+  ghcr.io/amarrockz-code/tessera-app:0.1
+
+docker logs tessera                                                    # shows the first-run setup code
+```
+
+`-p 127.0.0.1:3101:3101` keeps it reachable only from the machine, for a reverse proxy in front (step 6 above). Drop `127.0.0.1:` to expose it directly, e.g. on a private network. To use a settings file instead of `-e`, pass `--env-file app.env` (no quotes around values in that file).
+
+**With Docker Compose, Postgres included** (`compose.yaml`):
+
+```yaml
+services:
+  tessera:
+    image: ghcr.io/amarrockz-code/tessera-app:0.1
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:3101:3101"
+    environment:
+      TESSERA_STORE_URL: postgres://tessera_app:${DB_PASSWORD}@db:5432/tessera_app
+      TESSERA_SECRET_KEYS: ${TESSERA_SECRET_KEYS}
+      TESSERA_PUBLIC_ORIGIN: https://dash.example.com
+    depends_on:
+      db:
+        condition: service_healthy
+  db:
+    image: postgres:17
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: tessera_app
+      POSTGRES_PASSWORD: ${DB_PASSWORD}
+      POSTGRES_DB: tessera_app
+    volumes:
+      - tessera-db:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U tessera_app -d tessera_app"]
+      interval: 5s
+      retries: 10
+volumes:
+  tessera-db:
+```
+
+Put `DB_PASSWORD` and `TESSERA_SECRET_KEYS` in a `.env` file beside it, then `docker compose up -d`.
+
+**Terminal commands** run inside the container:
+
+```sh
+docker exec -it tessera tessera-app user create --email you@example.com --name "Your Name" --role admin
+docker exec -it tessera tessera-app user reset-password --email you@example.com
+```
+
+(With Compose: `docker compose exec tessera tessera-app ...`.) **Upgrade** by pulling the new tag and starting a new container; migrations run on start. **Back up** the database as in [Day to day](#day-to-day) (with Compose: `docker compose exec db pg_dump ...`), and keep the secret key safe separately.
 
 ## Day to day
 

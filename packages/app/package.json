@@ -1,7 +1,6 @@
 {
   "name": "@tesserajs/app",
-  "version": "0.0.0",
-  "private": true,
+  "version": "0.1.0",
   "description": "Tessera as a standalone dashboard app: sign-in, users and roles, folders, dashboards and datasources, stored in Postgres.",
   "keywords": [
     "tessera",
@@ -14,9 +13,12 @@
     "url": "git+https://github.com/amarrockz-code/tessera.git",
     "directory": "packages/app"
   },
-  "homepage": "https://github.com/amarrockz-code/tessera#readme",
+  "homepage": "https://github.com/amarrockz-code/tessera/tree/main/packages/app#readme",
   "bugs": "https://github.com/amarrockz-code/tessera/issues",
   "type": "module",
+  "engines": {
+    "node": ">=20"
+  },
   "main": "./dist/index.js",
   "types": "./dist/index.d.ts",
   "bin": {
@@ -52,5 +54,9 @@
     "@tesserajs/element": "workspace:*",
     "@types/pg": "^8.23.1",
     "lit": "^3.3.3"
+  },
+  "publishConfig": {
+    "access": "public",
+    "provenance": true
   }
 }
