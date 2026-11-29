@@ -1,6 +1,6 @@
 {
   "name": "@tesserajs/datasource-postgres",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "PostgreSQL datasource for Tessera: read-only transactions, row cap, statement timeout.",
   "keywords": [
     "tessera",
