@@ -1,11 +1,15 @@
 import { LitElement, css, html, nothing, type PropertyValues } from 'lit';
 import { keyed } from 'lit/directives/keyed.js';
 import type { Dashboard, VariableDef } from '@tesserajs/core';
+import { controlStyles, resolveMode, themeStyles } from './theme.js';
 
 interface DashboardResponse {
   dashboard?: Dashboard;
   variableOptions?: Record<string, string[]>;
+  variableErrors?: Record<string, string>;
   canEdit?: boolean;
+  canSave?: boolean;
+  canPreview?: boolean;
   error?: string;
 }
 
@@ -23,8 +27,10 @@ const TIME_PRESETS: Array<[string, string]> = [
 ];
 
 /**
- * <tessera-dashboard api="/api/tessera" uid="overview"> renders a saved dashboard in
- * the host's theme. Attributes: time-from, time-to, vars (JSON). Events: tessera:time-change.
+ * <tessera-dashboard api="/api/tessera" uid="overview"> renders a saved dashboard. Attributes:
+ * time-from, time-to, vars (JSON), theme ("auto" (default) | "light" | "dark"; --tessera-* variables
+ * set by the host override the theme). Editors get an Edit button when the store can save.
+ * Events: tessera:time-change, tessera:saved.
  */
 export class TesseraDashboard extends LitElement {
   static override properties = {
@@ -33,6 +39,9 @@ export class TesseraDashboard extends LitElement {
     timeFrom: { type: String, attribute: 'time-from' },
     timeTo: { type: String, attribute: 'time-to' },
     varsAttr: { type: String, attribute: 'vars' },
+    theme: { type: String },
+    editing: { state: true },
+    canSave: { state: true },
     dashboard: { state: true },
     options: { state: true },
     values: { state: true },
@@ -49,8 +58,13 @@ export class TesseraDashboard extends LitElement {
   declare timeFrom: string | undefined;
   declare timeTo: string | undefined;
   declare varsAttr: string | undefined;
+  declare theme: string | undefined;
+  declare editing: boolean;
+  declare canSave: boolean;
+  private canPreview = false;
   declare dashboard: Dashboard | undefined;
   declare options: Record<string, string[]>;
+  private variableErrors: Record<string, string> = {};
   declare values: Record<string, unknown>;
   declare error: string;
   declare themeVersion: number;
@@ -61,6 +75,11 @@ export class TesseraDashboard extends LitElement {
   declare filter: string;
 
   private themeObserver?: MutationObserver;
+  private readonly media = typeof window !== 'undefined' && window.matchMedia ? window.matchMedia('(prefers-color-scheme: dark)') : undefined;
+  private readonly onThemeChange = () => {
+    this.dataset.mode = resolveMode(this.theme);
+    this.themeVersion += 1;
+  };
   private loadSeq = 0;
   private readonly onOutsidePointer = (e: PointerEvent) => {
     const menu = this.renderRoot.querySelector('.multi.open');
@@ -79,49 +98,42 @@ export class TesseraDashboard extends LitElement {
     this.openVar = '';
     this.draft = [];
     this.filter = '';
+    this.editing = false;
+    this.canSave = false;
   }
 
-  static override styles = css`
+  static override styles = [themeStyles, controlStyles, css`
     :host {
       display: block;
       /* Panels reflow by the dashboard's own width, wherever the host puts it. */
       container-type: inline-size;
-      color: var(--tessera-text, #1f2328);
-      font-family: var(--tessera-font, system-ui, sans-serif);
+      color: var(--tsr-text);
+      background: var(--tsr-bg);
+      padding: var(--tsr-padding);
+      font-family: var(--tsr-font);
       font-size: 14px;
     }
-    .bar { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; margin-bottom: 12px; }
+    .bar { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; margin-bottom: 16px; }
     h2 { margin: 0; flex: 1; font-size: 18px; font-weight: 600; }
-    .field { display: flex; align-items: center; gap: 6px; font-size: 12px; color: var(--tessera-text-muted, #656d76); }
-    select, button {
-      font: inherit; font-size: 13px; color: var(--tessera-text, #1f2328);
-      background: var(--tessera-panel-bg, #fff);
-      border: 1px solid var(--tessera-border, #d0d7de); border-radius: 6px; padding: 4px 8px;
-    }
-    button { cursor: pointer; }
+    .field { display: flex; align-items: center; gap: 6px; font-size: 12px; color: var(--tsr-text-muted); }
     .multi { position: relative; }
     .trigger { display: inline-flex; align-items: center; gap: 8px; max-width: 220px; }
     .trigger .text { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-    .trigger .caret { font-size: 10px; color: var(--tessera-text-muted, #656d76); }
+    .trigger .caret { font-size: 10px; color: var(--tsr-text-muted); }
     .menu {
-      position: absolute; z-index: 10; top: calc(100% + 4px); left: 0;
+      position: absolute; z-index: 10; top: calc(100% + 8px); left: 0;
       min-width: 200px; max-width: min(320px, 90vw); max-height: 300px; overflow: auto;
-      padding: 6px; border-radius: 8px;
-      background: var(--tessera-panel-bg, #fff);
-      border: 1px solid var(--tessera-border, #d0d7de);
-      box-shadow: 0 8px 24px rgba(0, 0, 0, 0.18);
+      padding: 8px; border-radius: var(--tsr-control-radius);
+      background: var(--tsr-panel-bg);
+      box-shadow: var(--tsr-panel-shadow);
     }
-    .menu input[type='search'] {
-      width: 100%; box-sizing: border-box; margin-bottom: 4px;
-      font: inherit; font-size: 13px; padding: 4px 8px; border-radius: 6px;
-      color: var(--tessera-text, #1f2328); background: transparent; border: 1px solid var(--tessera-border, #d0d7de);
-    }
-    .opt { display: flex; align-items: center; gap: 8px; padding: 5px 6px; border-radius: 4px; font-size: 13px; color: var(--tessera-text, #1f2328); cursor: pointer; }
-    .opt:hover { background: var(--tessera-grid, rgba(0, 0, 0, 0.05)); }
-    .opt.all { border-bottom: 1px solid var(--tessera-border, #d0d7de); border-radius: 4px 4px 0 0; margin-bottom: 2px; }
-    .opt input { margin: 0; accent-color: var(--tessera-palette-1, #4e79a7); }
-    .empty { padding: 6px; font-size: 12px; color: var(--tessera-text-muted, #656d76); }
-    .grid { display: grid; grid-template-columns: repeat(24, minmax(0, 1fr)); grid-auto-rows: var(--tessera-row-height, 36px); gap: var(--tessera-gap, 12px); }
+    .menu input[type='search'] { width: 100%; box-sizing: border-box; margin-bottom: 6px; }
+    .opt { display: flex; align-items: center; gap: 8px; padding: 5px 6px; border-radius: 6px; font-size: 13px; color: var(--tsr-text); cursor: pointer; }
+    .opt:hover { background: var(--tsr-grid); }
+    .opt.all { border-bottom: 1px solid var(--tsr-border); border-radius: 6px 6px 0 0; margin-bottom: 2px; }
+    .opt input { margin: 0; }
+    .empty { padding: 6px; font-size: 12px; color: var(--tsr-text-muted); }
+    .grid { display: grid; grid-template-columns: repeat(24, minmax(0, 1fr)); grid-auto-rows: var(--tessera-row-height, 36px); gap: var(--tsr-gap); }
     .grid > tessera-panel { grid-column: var(--x) / span var(--w); grid-row: var(--y) / span var(--h); }
     /* Narrow: authored positions no longer fit. Small tiles go two per row, the rest full width,
        in reading order. Two columns, not 24: 23 gaps of a host's gap would overflow a phone. */
@@ -129,13 +141,17 @@ export class TesseraDashboard extends LitElement {
       .grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
       .grid > tessera-panel { grid-column: auto / span var(--w-narrow); grid-row: auto / span var(--h); }
     }
-    .error { padding: 16px; border: 1px solid var(--tessera-critical, #cf222e); border-radius: 8px; color: var(--tessera-critical, #cf222e); }
-  `;
+    input.text { width: 140px; }
+    .var-error { color: var(--tsr-critical); max-width: 320px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .error { padding: 16px; border-radius: var(--tsr-radius); box-shadow: var(--tsr-inset-shadow); color: var(--tsr-critical); }
+  `];
 
   override connectedCallback() {
     super.connectedCallback();
     // Re-theme without refetching when the host flips its theme class or attribute.
-    this.themeObserver = new MutationObserver(() => (this.themeVersion += 1));
+    this.dataset.mode = resolveMode(this.theme);
+    this.themeObserver = new MutationObserver(this.onThemeChange);
+    this.media?.addEventListener?.('change', this.onThemeChange);
     for (const el of [document.documentElement, document.body]) {
       this.themeObserver.observe(el, { attributes: true, attributeFilter: ['class', 'data-theme', 'style'] });
     }
@@ -143,6 +159,7 @@ export class TesseraDashboard extends LitElement {
   }
 
   override willUpdate(changed: PropertyValues) {
+    if (changed.has('theme') && this.isConnected) this.onThemeChange();
     // A different dashboard starts from its own default time range.
     if (changed.has('uid') && changed.get('uid')) {
       this.timeFrom = undefined;
@@ -158,6 +175,7 @@ export class TesseraDashboard extends LitElement {
   override disconnectedCallback() {
     super.disconnectedCallback();
     this.themeObserver?.disconnect();
+    this.media?.removeEventListener?.('change', this.onThemeChange);
     document.removeEventListener('pointerdown', this.onOutsidePointer);
   }
 
@@ -170,6 +188,10 @@ export class TesseraDashboard extends LitElement {
       if (!res.ok || !body.dashboard) throw new Error(body.error ?? `HTTP ${res.status}`);
       this.dashboard = body.dashboard;
       this.options = body.variableOptions ?? {};
+      this.variableErrors = body.variableErrors ?? {};
+      this.canSave = body.canSave === true;
+      this.canPreview = body.canPreview === true;
+      this.editing = false;
       const fromAttr = this.varsAttr ? (JSON.parse(this.varsAttr) as Record<string, unknown>) : {};
       this.values = Object.fromEntries(body.dashboard.variables.map((v) => [v.name, fromAttr[v.name] ?? this.initial(v)]));
       this.timeFrom ??= body.dashboard.time.from;
@@ -185,6 +207,28 @@ export class TesseraDashboard extends LitElement {
     const opts = this.optionsOf(v);
     if ((v.type === 'custom' || v.type === 'query') && v.multi) return opts;
     return opts[0] ?? '';
+  }
+
+  /** The editor is a separate chunk, loaded the first time someone edits. */
+  private async startEdit() {
+    try {
+      await import('./editor/index.js');
+      this.editing = true;
+    } catch (err) {
+      this.error = `Could not load the editor: ${err instanceof Error ? err.message : String(err)}`;
+    }
+  }
+
+  private endEdit(e: CustomEvent<{ dashboard?: Dashboard; reload?: boolean }>) {
+    this.editing = false;
+    if (e.detail.dashboard) {
+      const variablesChanged = JSON.stringify(e.detail.dashboard.variables) !== JSON.stringify(this.dashboard?.variables);
+      this.dashboard = e.detail.dashboard;
+      // New or changed variables need their options and starting values from the server.
+      if (variablesChanged) void this.load();
+      this.dispatchEvent(new CustomEvent('tessera:saved', { detail: { dashboard: e.detail.dashboard }, bubbles: true, composed: true }));
+    }
+    if (e.detail.reload) void this.load();
   }
 
   private setTime(from: string) {
@@ -221,9 +265,23 @@ export class TesseraDashboard extends LitElement {
   }
 
   private renderVariable(v: VariableDef) {
-    if (v.type === 'textbox') return nothing; // text inputs come with the editor phase
+    if (v.type === 'textbox') {
+      // Applies on Enter or leaving the field, so typing does not run the queries on each key.
+      return html`<label class="field">
+        ${v.label ?? v.name}
+        <input
+          class="text"
+          type=${v.valueType === 'number' ? 'number' : 'text'}
+          maxlength=${v.maxLength ?? 256}
+          .value=${String(this.values[v.name] ?? '')}
+          @change=${(e: Event) => this.setVar(v, (e.target as HTMLInputElement).value)}
+        />
+      </label>`;
+    }
     const opts = this.optionsOf(v);
     const label = v.label ?? v.name;
+    const failed = this.variableErrors[v.name];
+    if (failed) return html`<span class="field var-error" title=${failed}>${label}: options failed to load (${failed})</span>`;
     const multi = (v.type === 'custom' || v.type === 'query') && v.multi === true;
     if (!multi) {
       const current = this.values[v.name];
@@ -301,7 +359,7 @@ export class TesseraDashboard extends LitElement {
     const presets = TIME_PRESETS.some(([v]) => v === this.timeFrom) ? TIME_PRESETS : [[this.timeFrom ?? '', this.timeFrom ?? ''], ...TIME_PRESETS];
     return html`
       <div class="bar">
-        <h2>${d.title}</h2>
+        <h2>${this.editing ? '' : d.title}</h2>
         ${d.variables.map((v) => this.renderVariable(v))}
         <label class="field">
           Time
@@ -310,8 +368,21 @@ export class TesseraDashboard extends LitElement {
           </select>
         </label>
         <button @click=${() => (this.refreshKey += 1)} title="Run the queries again">Refresh</button>
+        ${this.canSave && !this.editing ? html`<button @click=${() => this.startEdit()}>Edit</button>` : nothing}
       </div>
-      ${keyed(d.uid, html`<div class="grid">
+      ${this.editing
+        ? html`<tessera-dashboard-editor
+            .api=${this.api}
+            .dashboard=${d}
+            .timeFrom=${this.timeFrom ?? d.time.from}
+            .timeTo=${this.timeTo ?? d.time.to}
+            .vars=${this.values}
+            .canPreview=${this.canPreview}
+            .themeVersion=${this.themeVersion}
+            .refreshKey=${this.refreshKey}
+            @tessera:edit-end=${this.endEdit}
+          ></tessera-dashboard-editor>`
+        : keyed(d.uid, html`<div class="grid">
         ${[...d.panels].sort((a, b) => a.gridPos.y - b.gridPos.y || a.gridPos.x - b.gridPos.x).map(
           (p) => html`<tessera-panel
             style="--x: ${p.gridPos.x + 1}; --y: ${p.gridPos.y + 1}; --w: ${p.gridPos.w}; --h: ${p.gridPos.h}; --w-narrow: ${p.gridPos.w <= 6 ? 1 : 2}"

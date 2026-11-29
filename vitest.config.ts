@@ -13,6 +13,7 @@ export default defineConfig({
       '@tesserajs/datasource-redis': src('datasource-redis'),
       '@tesserajs/datasource-mysql': src('datasource-mysql'),
       '@tesserajs/datasource-prometheus': src('datasource-prometheus'),
+      '@tesserajs/store-postgres': src('store-postgres'),
       '@tesserajs/viz': src('viz'),
       '@tesserajs/react': src('react'),
     },

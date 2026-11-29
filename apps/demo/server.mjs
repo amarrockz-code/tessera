@@ -5,7 +5,8 @@ import { readFile, readdir } from 'node:fs/promises';
 import { existsSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { createTessera, memoryStore, nodeHandler } from '@tesserajs/server';
+import { createKeyring, createTessera, memoryStore, nodeHandler } from '@tesserajs/server';
+import { migrate, postgresStore } from '@tesserajs/store-postgres';
 import postgres from '@tesserajs/datasource-postgres';
 import redis from '@tesserajs/datasource-redis';
 import mysql from '@tesserajs/datasource-mysql';
@@ -37,13 +38,31 @@ const dashboards = await Promise.all(
     .map(async (f) => JSON.parse(await readFile(path.join(here, 'dashboards', f), 'utf8'))),
 );
 
+// With DEMO_STORE_URL, dashboards and added datasources live in Postgres (tessera_dev) and survive
+// restarts; the JSON files seed dashboards that are not there yet. Without it, an in-memory store.
+let store = memoryStore(dashboards, { writable: true });
+let pgStore;
+if (process.env.DEMO_STORE_URL) {
+  await migrate({ connectionString: process.env.DEMO_STORE_URL });
+  pgStore = postgresStore({
+    connectionString: process.env.DEMO_STORE_URL,
+    ...(process.env.DEMO_SECRET_KEYS && { keyring: createKeyring(process.env.DEMO_SECRET_KEYS) }),
+  });
+  for (const d of dashboards) if (!(await pgStore.get(d.uid))) await pgStore.save(d, { expectedVersion: 0, userId: 'seed', message: 'Seeded from apps/demo/dashboards' });
+  store = pgStore;
+}
+
 // Demo login: the page's "View as" switch sets this cookie. A real host uses its own session.
-const ROLES = { superadmin: ['superadmin'], viewer: ['viewer'], guest: ['guest'] };
+// "editor" builds dashboards (dashboard.edit + query.adhoc) but cannot manage datasources.
+const ROLES = { superadmin: ['superadmin'], editor: ['editor'], viewer: ['viewer'], guest: ['guest'] };
 const roleFrom = (req) => /(?:^|;\s*)demo_role=(\w+)/.exec(req.headers.get('cookie') ?? '')?.[1] ?? 'superadmin';
 
 const tessera = createTessera({
   basePath: '/tessera',
-  store: memoryStore(dashboards),
+  store,
+  ...(pgStore?.listDatasources && process.env.DEMO_SECRET_KEYS && { datasourceStore: pgStore }),
+  // Types the datasource admin can add.
+  plugins: [postgres, mysql, redis, prometheus],
   datasources: {
     myrooots: {
       plugin: postgres,
@@ -73,8 +92,8 @@ const tessera = createTessera({
   onQuery: (e) => console.log(`[audit] ${e.userId} ${e.dashboardUid}#${e.panelId}${e.refId} ${e.durationMs}ms ${e.cached ? 'cached' : `${e.rows} rows`}${e.error ? ` error: ${e.error}` : ''}`),
   permissions: {
     'dashboard.view': ['*'],
-    'dashboard.edit': ['superadmin'],
-    'query.adhoc': ['superadmin'],
+    'dashboard.edit': ['superadmin', 'editor'],
+    'query.adhoc': ['superadmin', 'editor'],
     'datasource.manage': ['superadmin'],
   },
 });
@@ -111,4 +130,4 @@ const server = http.createServer(async (req, res) => {
 });
 
 server.listen(PORT, () => console.log(`Tessera demo on http://localhost:${PORT}`));
-for (const sig of ['SIGINT', 'SIGTERM']) process.on(sig, async () => { await tessera.dispose(); process.exit(0); });
+for (const sig of ['SIGINT', 'SIGTERM']) process.on(sig, async () => { await tessera.dispose(); await pgStore?.close(); process.exit(0); });

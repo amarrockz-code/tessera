@@ -6,10 +6,20 @@ import {
   postgresDialect,
   SafeQueryError,
   type DatasourceInstance,
+  schemaFromRows,
   type DatasourcePlugin,
   type QueryContext,
   type TestResult,
 } from '@tesserajs/server';
+
+/** Columns the editor's autocomplete gets at most; information_schema lists only what the role can read. */
+const SCHEMA_LIMIT = 5_000;
+const SCHEMA_SQL = `SELECT CASE WHEN table_schema = ANY (current_schemas(false)) THEN table_name ELSE table_schema || '.' || table_name END,
+  column_name, data_type
+FROM information_schema.columns
+WHERE table_schema NOT IN ('pg_catalog', 'information_schema') AND table_schema NOT LIKE 'pg\\_%'
+ORDER BY 1, ordinal_position
+LIMIT ${SCHEMA_LIMIT}`;
 
 export interface PostgresConfig {
   host: string;
@@ -115,6 +125,12 @@ const plugin: DatasourcePlugin<PostgresConfig, PostgresQuery> = {
       async query(q, ctx) {
         const { text, values } = interpolateSql(q.rawSql, ctx, postgresDialect);
         return [await runReadOnly(pool, text, values, { timeoutMs, rowLimit, signal: ctx.signal })];
+      },
+
+      async schema(signal) {
+        const f = await runReadOnly(pool, SCHEMA_SQL, [], { timeoutMs, rowLimit: SCHEMA_LIMIT, signal });
+        const [t, c, d] = f.fields.map((x) => x.values.map(String));
+        return schemaFromRows((t ?? []).map((name, i) => [name, c![i]!, d![i]!]));
       },
 
       async testConnection(): Promise<TestResult> {

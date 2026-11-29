@@ -15,8 +15,29 @@ Embeddable dashboard SDK: a Web Component plus a server-side query router that h
 | `@tesserajs/datasource-mysql` | Phase 1 | MySQL 8 plugin: read-only session, `max_execution_time`, row cap, `KILL QUERY` on abort, SELECT-only grant check. |
 | `@tesserajs/datasource-redis` | Phase 1 | Redis plugin: read-command allowlist, key-prefix scope, capped scans and rows, ACL write check. |
 | `@tesserajs/datasource-prometheus` | Phase 1 | Prometheus plugin: range/instant/label-values queries, escaped variables, range, step and series limits. |
+| `@tesserajs/store-postgres` | Phase 2 | Dashboards with version history and stale-save refusal, datasources with encrypted secrets, `tessera migrate` CLI. |
 
-The editor (dashboard CRUD, ad-hoc queries, datasource management) and the Postgres store are Phase 2 (see `progress.md`).
+The editor (dashboard CRUD routes, ad-hoc queries, datasource management UI) is Phase 2, in progress (see `progress.md`).
+
+## Postgres store
+
+```sh
+npx tessera gen-key                       # once; keep it like any other secret
+export TESSERA_STORE_URL=postgres://tessera_store:...@localhost/app
+export TESSERA_SECRET_KEYS="k1:<key>"     # current key first
+npx tessera migrate                       # creates schema "tessera"; --schema to change
+```
+
+```ts
+import { createKeyring } from '@tesserajs/server';
+import { postgresStore } from '@tesserajs/store-postgres';
+
+const store = postgresStore({ connectionString: process.env.TESSERA_STORE_URL, keyring: createKeyring(process.env.TESSERA_SECRET_KEYS!) });
+```
+
+The store's role reads and writes the `tessera` schema only. Keep it separate from the read-only role datasources query with. `save` needs the version the editor started from (`expectedVersion`, 0 to create). A mismatch throws `VersionConflictError` instead of overwriting. Every save is kept in `dashboard_versions`.
+
+Datasource secrets (the plugin's `secretFields`) are sealed with AES-256-GCM, bound to the datasource id and field, and tagged with the key id. To rotate keys: put the new key first (`TESSERA_SECRET_KEYS="k2:<new>,k1:<old>"`), run `npx tessera rotate-keys`, then drop `k1`.
 
 ## Demo
 
@@ -24,7 +45,9 @@ The editor (dashboard CRUD, ad-hoc queries, datasource management) and the Postg
 pnpm demo        # builds, then serves http://localhost:3100
 ```
 
-`apps/demo` mounts the handler at `/tessera` with `nodeHandler` and shows a dashboard per datasource: myrooots family data (`DEMO_PG_URL`, read-only transactions), WA-faq's BullMQ queues (`DEMO_REDIS_URL`, keys under `bull:` only), seeded shop orders in MySQL (`DEMO_MYSQL_URL`) and Prometheus monitoring itself (`DEMO_PROM_URL`). All but Postgres are optional. Each query is logged as an `[audit]` line. The top bar switches the demo user (superadmin, viewer, not on the access list) and the host theme; `?theme=dark` also works.
+`apps/demo` mounts the handler at `/tessera` with `nodeHandler` and shows a dashboard per datasource: myrooots family data (`DEMO_PG_URL`, read-only transactions), WA-faq's BullMQ queues (`DEMO_REDIS_URL`, keys under `bull:` only), seeded shop orders in MySQL (`DEMO_MYSQL_URL`) and Prometheus monitoring itself (`DEMO_PROM_URL`). All but Postgres are optional. Each query is logged as an `[audit]` line. The top bar switches the demo user (superadmin, editor, viewer, not on the access list) and the host theme; `?theme=dark` also works.
+
+With `DEMO_STORE_URL` (a Postgres database for the store, e.g. `tessera_dev`) the demo keeps dashboards in `postgresStore`, migrating on start and seeding the JSON files that are missing. With `DEMO_SECRET_KEYS` as well, superadmins can add datasources from the editor. The editor role has `dashboard.edit` and `query.adhoc` only: it can build a dashboard (New dashboard, then Edit) but not manage datasources.
 
 ## Develop
 
@@ -113,6 +136,26 @@ if (url.pathname.startsWith('/api/tessera/')) return tesseraNode(req, res);
 
 Behind a TLS proxy, set `publicOrigin`: the Origin check compares against it. Query results are cached for 30 s per datasource, query, rounded time range, variables and scope (`cache: { ttlMs }`), and identical queries running at once share one database call.
 
+### Editor API
+
+With a `WritableDashboardStore` as `store` (e.g. `postgresStore`), plus `datasourceStore` and `plugins` for datasources managed in the app, the handler also serves the editor. Every write route checks the Origin like `/query`.
+
+| Route | Permission | Does |
+| --- | --- | --- |
+| `PUT /dashboards/:uid` | `dashboard.edit` | Body `{ dashboard, expectedVersion, message? }`; 0 creates (201). Checked by `validateDashboard`, and every datasource it names must exist. A stale `expectedVersion` gets 409 with `currentVersion`. |
+| `DELETE /dashboards/:uid` | `dashboard.edit` | Deletes the dashboard and its history. |
+| `GET /dashboards/:uid/versions[/:n]` | `dashboard.edit` | Version list, newest first, or one version. Restore = PUT it back. |
+| `POST /query/adhoc` | `query.adhoc` | Body `{ datasource, targets, variables?, vars?, timeRange? }`: runs an unsaved query for preview. Values still go through `validateVariables`, scope still comes from the user, the datasource's read-only controls still apply, the rate limit counts it, and results are never cached. Audited with `adhoc: true`. |
+| `GET /datasources/:id/schema` | `query.adhoc` | `{ tables: [{ name, columns: [{ name, type }] }], supported }` for SQL autocomplete, from the plugin's optional `schema()` (Postgres and MySQL list what their role can read, up to 5,000 columns). |
+| `GET /datasources` | `dashboard.edit`, `query.adhoc` or `datasource.manage` | Ids, types and names, plus each plugin's schemas. Managers also see config and which secrets are set, never their values. |
+| `PUT /datasources/:id` | `datasource.manage` | Body `{ type, name, config, secrets? }`. Secret fields go in `secrets` (null clears, absent keeps). Datasources from `datasources` in code can't be edited. |
+| `DELETE /datasources/:id` | `datasource.manage` | 409 with the dashboard uids while any dashboard uses it. |
+| `POST /datasources/test` | `datasource.manage` | `{ id }` tests a datasource as configured; `{ type, config, secrets?, id? }` tests unsaved settings, filling in stored secrets. |
+
+`GET /dashboards/:uid` also returns `canSave` (editor and a writable store) and `canPreview` (`query.adhoc`), which the element uses to offer editing and live previews. `GET /dashboards` returns `canCreate` (editor and a writable store).
+
+An edited or deleted datasource is reconnected in the process that handled the edit. Other processes keep their old connection until they restart.
+
 ## Redis datasource
 
 Queries are structured, never raw commands: `{ mode: 'command' | 'keys' | 'scan' | 'info', command, key | pattern, ... }`. Every key must start with `keyPrefix` (which may contain `$__scope`); variable values in keys may only use letters, digits, `_`, `.` and `-`. `XRANGE` reads stream entries inside the dashboard time range, so BullMQ event streams chart over time.
@@ -129,12 +172,69 @@ Hosts with a bundler import `@tesserajs/element`. Hosts without one serve the fo
 `@tesserajs/element/browser/` and load `tessera.js` from it with `<script type="module">`; panel
 types are lazy chunks next to it, so serve the whole folder.
 
-The host owns the theme through CSS custom properties, which can point at its own tokens:
-`--tessera-font`, `--tessera-text`, `--tessera-text-muted`, `--tessera-border`, `--tessera-grid`,
-`--tessera-panel-bg`, `--tessera-panel-border`, `--tessera-panel-shadow`, `--tessera-radius`,
-`--tessera-gap`, `--tessera-row-height`, `--tessera-good` / `-warning` / `-critical`,
-`--tessera-palette-1` to `-8`. Charts re-read them when `class`, `data-theme` or `style` changes
-on `<html>` or `<body>`, without refetching.
+### Themes
+
+The element ships two built-in themes, a soft neomorphic **light** and **dark**: panels the colour of
+the page, lifted by a paired light and dark shadow, with no hard borders. `theme="auto"` (the
+default) follows the page: a `dark` or `light` class or `data-theme` on `<html>` or `<body>`, else
+the OS setting. `theme="light"` or `theme="dark"` fixes it. The React wrapper takes the same `theme` prop.
+
+Every value of a theme is a fallback for a CSS custom property, so a host can override any of them
+(or all, pointing them at its own tokens) on any ancestor:
+
+| Variable | What |
+|---|---|
+| `--tessera-bg`, `--tessera-padding` | The dashboard's own background and padding. Set `transparent` and `0` to sit flush in the host page. |
+| `--tessera-panel-bg`, `--tessera-panel-border`, `--tessera-panel-shadow`, `--tessera-radius` | Panels. |
+| `--tessera-shadow-dark`, `--tessera-shadow-light` | The two shadow colours every raised or inset surface is built from. |
+| `--tessera-raised-shadow`, `--tessera-inset-shadow`, `--tessera-control-radius` | Buttons and fields. |
+| `--tessera-text`, `--tessera-text-muted`, `--tessera-border`, `--tessera-grid`, `--tessera-accent`, `--tessera-font` | Text, lines, the accent of focus rings and primary buttons. |
+| `--tessera-gap`, `--tessera-row-height` | The grid. |
+| `--tessera-good` / `-warning` / `-critical`, `--tessera-palette-1` to `-8` | Status colours and chart series. |
+
+Charts re-read them when `class`, `data-theme` or `style` changes on `<html>` or `<body>`, without
+refetching. More built-in themes are entries in `THEMES` (`packages/element/src/theme.ts`).
+
+### Editing
+
+Users with `dashboard.edit` see an **Edit** button when the store can save (`@tesserajs/store-postgres`,
+or `memoryStore(dashboards, { writable: true })` for demos and tests). The editor is a separate chunk,
+loaded on the first click, so viewers never download it. In edit mode:
+
+- Drag a panel's header to move it and its corner to resize it; panels below make room and gaps
+  close. With the keyboard, focus a panel's header: arrows move, Shift+arrows resize.
+- Add, duplicate, remove and edit panels. The panel editor shows a live preview: display changes
+  redraw at once, and **Run query** (Ctrl+Enter) runs the unsaved query through `/query/adhoc`.
+  Users without `query.adhoc` can still arrange and save, but changed queries show results only after saving.
+- Query forms come from the datasource plugin's `querySchema`. SQL fields autocomplete tables and
+  columns (from `GET /datasources/:id/schema`), aliases, keywords, `$variables` and `$__` macros;
+  Ctrl+Space asks for suggestions.
+- **Variables** edits the dashboard's variables: custom lists, query-backed options (with a
+  preview through `/query/adhoc`), text boxes with a type and pattern, and identifiers (allowed
+  column or table names). They are checked with the server's rules before they apply. Renaming a
+  variable does not rewrite the queries that use it.
+- **Datasources** (with `datasource.manage` and a `datasourceStore`) lists, adds and edits
+  datasources with a form built from each plugin's `configSchema`. **Test connection** checks
+  unsaved settings. Secrets are write-only: the form says which are set and keeps them unless
+  replaced or cleared. Datasources set in code are listed read-only.
+- **History** lists saved versions; Restore puts one in the editor, and saving makes it a new version.
+- Saving from an outdated copy is refused. The editor then offers to load the newer version or to save over it.
+
+`<tessera-dashboard>` fires `tessera:saved` with `{ dashboard }` after a save.
+
+For a **New dashboard** button, `GET /dashboards` returns `canCreate`, and `createDashboard` makes an empty one to open and edit:
+
+```js
+import { createDashboard } from '@tesserajs/element'; // or from the browser build's tessera.js
+const d = await createDashboard('/api/tessera', { title: 'Signups', viewers: [{ role: 'admin' }] });
+board.uid = d.uid;
+```
+
+Without `viewers`, only editors can see it.
+
+If a query variable's query fails, the dashboard still opens: `GET /dashboards/:uid` returns the
+variable with no options and the error in `variableErrors` (the driver message for editors, a
+reference for viewers), and the bar shows it.
 
 To fill empty time buckets with zeros (otherwise a line runs straight across gaps):
 
