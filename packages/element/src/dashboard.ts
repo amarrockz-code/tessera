@@ -30,7 +30,8 @@ const TIME_PRESETS: Array<[string, string]> = [
  * <tessera-dashboard api="/api/tessera" uid="overview"> renders a saved dashboard. Attributes:
  * time-from, time-to, vars (JSON), theme ("auto" (default) | "light" | "dark"; --tessera-* variables
  * set by the host override the theme). Editors get an Edit button when the store can save.
- * Events: tessera:time-change, tessera:saved.
+ * Events: tessera:time-change, tessera:vars-change (detail: every variable's value, after a viewer
+ * changes one), tessera:saved.
  */
 export class TesseraDashboard extends LitElement {
   static override properties = {
@@ -238,7 +239,13 @@ export class TesseraDashboard extends LitElement {
   }
 
   private setVar(v: VariableDef, value: unknown) {
-    this.values = { ...this.values, [v.name]: value };
+    this.applyValues({ ...this.values, [v.name]: value });
+  }
+
+  /** A viewer's change: hosts can keep it in the URL. */
+  private applyValues(values: Record<string, unknown>) {
+    this.values = values;
+    this.dispatchEvent(new CustomEvent('tessera:vars-change', { detail: { vars: values }, bubbles: true, composed: true }));
   }
 
   private openMenu(v: VariableDef) {
@@ -256,7 +263,7 @@ export class TesseraDashboard extends LitElement {
     const current = this.values[name];
     const before = Array.isArray(current) ? current.map(String) : [];
     if (before.length !== this.draft.length || before.some((o, i) => o !== this.draft[i])) {
-      this.values = { ...this.values, [name]: this.draft };
+      this.applyValues({ ...this.values, [name]: this.draft });
     }
   }
 

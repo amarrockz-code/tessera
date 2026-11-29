@@ -30,6 +30,30 @@ const MIGRATIONS: string[] = [
      expires_at timestamptz NOT NULL
    );
    CREATE INDEX sessions_user ON $s.sessions (user_id);`,
+  // Folders, stars and recent views. Rows go when their dashboard (store-postgres' table) or user goes.
+  `CREATE TABLE $s.folders (
+     id text PRIMARY KEY,
+     title text NOT NULL,
+     created_at timestamptz NOT NULL DEFAULT now()
+   );
+   CREATE UNIQUE INDEX folders_title ON $s.folders (lower(title));
+   CREATE TABLE $s.dashboard_folders (
+     uid text PRIMARY KEY REFERENCES $s.dashboards (uid) ON DELETE CASCADE,
+     folder_id text NOT NULL REFERENCES $s.folders (id)
+   );
+   CREATE INDEX dashboard_folders_folder ON $s.dashboard_folders (folder_id);
+   CREATE TABLE $s.stars (
+     user_id text NOT NULL REFERENCES $s.users (id) ON DELETE CASCADE,
+     uid text NOT NULL REFERENCES $s.dashboards (uid) ON DELETE CASCADE,
+     created_at timestamptz NOT NULL DEFAULT now(),
+     PRIMARY KEY (user_id, uid)
+   );
+   CREATE TABLE $s.recent (
+     user_id text NOT NULL REFERENCES $s.users (id) ON DELETE CASCADE,
+     uid text NOT NULL REFERENCES $s.dashboards (uid) ON DELETE CASCADE,
+     viewed_at timestamptz NOT NULL DEFAULT now(),
+     PRIMARY KEY (user_id, uid)
+   );`,
 ];
 
 export const LATEST_APP_MIGRATION = MIGRATIONS.length;

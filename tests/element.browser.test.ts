@@ -130,6 +130,12 @@ describe.skipIf(!ready)('<tessera-dashboard> in a browser', () => {
     expect(await trigger(page).innerText()).toContain('All');
     expect(await page.locator('tessera-dashboard .menu').count()).toBe(0);
 
+    // Hosts keep variable values in the URL through this event.
+    await page.evaluate(() => {
+      const w = window as unknown as { varsEvents: unknown[] };
+      w.varsEvents = [];
+      document.querySelector('tessera-dashboard')!.addEventListener('tessera:vars-change', (e) => w.varsEvents.push((e as CustomEvent).detail.vars));
+    });
     await trigger(page).click();
     expect(await trigger(page).getAttribute('aria-expanded')).toBe('true');
     expect(await option(page, '').count()).toBe(FAMILIES.length);
@@ -148,6 +154,9 @@ describe.skipIf(!ready)('<tessera-dashboard> in a browser', () => {
     // Options keep their own order, whatever order they were clicked in.
     expect(queries[0]!.family).toEqual(FAMILIES.filter((f) => f !== 'Chen' && f !== 'Anderson'));
     expect(await page.locator('tessera-dashboard .menu').count()).toBe(0);
+    const events = await page.evaluate(() => (window as unknown as { varsEvents: Array<{ family: string[] }> }).varsEvents);
+    expect(events).toHaveLength(1);
+    expect(events[0]!.family).toEqual(queries[0]!.family);
     await page.close();
   });
 

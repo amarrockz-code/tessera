@@ -49,7 +49,7 @@ describe.skipIf(!url)('standalone app (live)', () => {
 
   it('starts with setup needed and logs the setup code', async () => {
     expect(lines.join('\n')).toContain('setup code TEST-CODE');
-    expect((await call('/api/health')).body).toEqual({ ok: true, migrations: { store: 1, app: 1 } });
+    expect((await call('/api/health')).body).toEqual({ ok: true, migrations: { store: 1, app: 2 } });
     expect((await call('/api/session')).body).toEqual({ user: null, setupNeeded: true, datasources: true });
     expect((await call('/tessera/dashboards')).status).toBe(401);
   });
@@ -152,6 +152,116 @@ describe.skipIf(!url)('standalone app (live)', () => {
     const res = await call('/');
     expect(res.headers.get('content-security-policy')).toContain("frame-ancestors 'none'");
     expect(res.headers.get('x-content-type-options')).toBe('nosniff');
+  });
+
+  const newDashboard = (uid: string, title = uid) => ({
+    dashboard: { uid, title, schemaVersion: 1, time: { from: 'now-6h', to: 'now' }, variables: [], panels: [], access: { viewers: [{ role: 'viewer' }] } },
+    expectedVersion: 0,
+  });
+
+  describe('user administration', () => {
+    let editorId = '';
+    let editorCookie = '';
+
+    it('lets only admins list and add users, with checked input', async () => {
+      expect((await call('/api/users')).status).toBe(401);
+      const listed = await call('/api/users', { cookie: admin });
+      expect((listed.body.users as Array<{ email: string }>).map((u) => u.email)).toContain('Ada@Example.com');
+
+      const bad = { email: 'ed@example.com', name: 'Ed', role: 'owner', password: 'editor password' };
+      expect((await call('/api/users', { cookie: admin, body: bad })).status).toBe(400);
+      expect((await call('/api/users', { cookie: admin, body: { ...bad, role: 'editor', password: 'short' } })).status).toBe(400);
+      const made = await call('/api/users', { cookie: admin, body: { ...bad, role: 'editor' } });
+      expect(made.status).toBe(201);
+      editorId = (made.body.user as { id: string }).id;
+      expect((await call('/api/users', { cookie: admin, body: { ...bad, email: 'ED@example.com', role: 'viewer' } })).status).toBe(409);
+
+      editorCookie = (await call('/api/login', { body: { email: 'ed@example.com', password: 'editor password' } })).cookie!;
+      expect((await call('/api/users', { cookie: editorCookie })).status).toBe(403);
+      expect((await call('/api/users', { cookie: editorCookie, body: { ...bad, email: 'x@example.com', role: 'admin' } })).status).toBe(403);
+      // Editors may list people for access lists, without disabled accounts.
+      const people = (await call('/api/people', { cookie: editorCookie })).body.people as Array<{ email: string }>;
+      expect(people.map((p) => p.email)).toContain('ed@example.com');
+      expect(people.map((p) => p.email)).not.toContain('viv@example.com');
+    });
+
+    it('changes roles, never lets an admin demote or disable themselves', async () => {
+      const adminId = ((await call('/api/session', { cookie: admin })).body.user as { id: string }).id;
+      expect((await call(`/api/users/${adminId}`, { method: 'PATCH', cookie: admin, body: { role: 'viewer' } })).status).toBe(409);
+      expect((await call(`/api/users/${adminId}`, { method: 'PATCH', cookie: admin, body: { disabled: true } })).status).toBe(409);
+      expect((await call(`/api/users/${adminId}`, { method: 'PATCH', cookie: admin, body: { name: 'Ada L.' } })).body.user).toMatchObject({ name: 'Ada L.' });
+
+      const demoted = await call(`/api/users/${editorId}`, { method: 'PATCH', cookie: admin, body: { role: 'viewer' } });
+      expect(demoted.body.user).toMatchObject({ role: 'viewer' });
+      // The new role applies to the session at once.
+      expect((await call('/tessera/dashboards', { cookie: editorCookie })).body).toMatchObject({ canCreate: false });
+      await call(`/api/users/${editorId}`, { method: 'PATCH', cookie: admin, body: { role: 'editor' } });
+      expect((await call('/api/users/nope', { method: 'PATCH', cookie: admin, body: { role: 'editor' } })).status).toBe(404);
+    });
+
+    it('resetting a password or disabling an account ends that user\'s sessions', async () => {
+      const reset = await call(`/api/users/${editorId}/password`, { cookie: admin, body: { password: 'reset by admin' } });
+      expect(reset.status).toBe(200);
+      expect((await call('/api/session', { cookie: editorCookie })).body.user).toBeNull();
+      editorCookie = (await call('/api/login', { body: { email: 'ed@example.com', password: 'reset by admin' } })).cookie!;
+
+      await call(`/api/users/${editorId}`, { method: 'PATCH', cookie: admin, body: { disabled: true } });
+      expect((await call('/api/session', { cookie: editorCookie })).body.user).toBeNull();
+      expect((await call('/api/login', { body: { email: 'ed@example.com', password: 'reset by admin' } })).status).toBe(401);
+      await call(`/api/users/${editorId}`, { method: 'PATCH', cookie: admin, body: { disabled: false } });
+      expect((await call('/api/login', { body: { email: 'ed@example.com', password: 'reset by admin' } })).status).toBe(200);
+    });
+  });
+
+  describe('folders, stars and recent views', () => {
+    let folderId = '';
+
+    it('creates, renames and deletes only empty folders; editors only', async () => {
+      await call('/tessera/dashboards/sales', { method: 'PUT', cookie: admin, body: newDashboard('sales', 'Sales') });
+      await call('/tessera/dashboards/ops', { method: 'PUT', cookie: admin, body: newDashboard('ops', 'Ops') });
+
+      const made = await call('/api/folders', { cookie: admin, body: { title: 'Business' } });
+      expect(made.status).toBe(201);
+      folderId = (made.body.folder as { id: string }).id;
+      expect((await call('/api/folders', { cookie: admin, body: { title: 'business' } })).status).toBe(409);
+      expect((await call('/api/folders', { cookie: admin, body: { title: '  ' } })).status).toBe(400);
+      expect((await call(`/api/folders/${folderId}`, { method: 'PATCH', cookie: admin, body: { title: 'Business KPIs' } })).body.folder).toMatchObject({ title: 'Business KPIs' });
+
+      expect((await call('/api/dashboards/sales/folder', { method: 'PUT', cookie: admin, body: { folderId } })).status).toBe(200);
+      expect((await call('/api/dashboards/nope/folder', { method: 'PUT', cookie: admin, body: { folderId } })).status).toBe(404);
+      expect((await call('/api/dashboards/ops/folder', { method: 'PUT', cookie: admin, body: { folderId: 'nope' } })).status).toBe(404);
+      expect((await call(`/api/folders/${folderId}`, { method: 'DELETE', cookie: admin })).status).toBe(409);
+
+    });
+
+    it('keeps stars and recent views per user, and drops them with the dashboard', async () => {
+      expect((await call('/api/stars/sales', { method: 'PUT', cookie: admin })).status).toBe(200);
+      expect((await call('/api/stars/nope', { method: 'PUT', cookie: admin })).status).toBe(404);
+      await call('/api/recent/ops', { cookie: admin, body: {} });
+      await call('/api/recent/sales', { cookie: admin, body: {} });
+      let lib = (await call('/api/library', { cookie: admin })).body;
+      expect(lib).toMatchObject({ starred: ['sales'], recent: ['sales', 'ops'], placement: { sales: folderId } });
+      expect(lib.folders).toEqual([{ id: folderId, title: 'Business KPIs' }]);
+
+      // Another user has their own stars.
+      const ed = (await call('/api/login', { body: { email: 'ed@example.com', password: 'reset by admin' } })).cookie;
+      expect((await call('/api/library', { cookie: ed })).body).toMatchObject({ starred: [], recent: [] });
+
+      expect((await call('/tessera/dashboards/sales', { method: 'DELETE', cookie: admin })).status).toBe(200);
+      lib = (await call('/api/library', { cookie: admin })).body;
+      expect(lib).toMatchObject({ starred: [], recent: ['ops'], placement: {} });
+      expect((await call(`/api/folders/${folderId}`, { method: 'DELETE', cookie: admin })).status).toBe(200);
+    });
+
+    it('keeps the 20 latest views', async () => {
+      for (let i = 0; i < 22; i++) {
+        await call(`/tessera/dashboards/r${i}`, { method: 'PUT', cookie: admin, body: newDashboard(`r${i}`) });
+        await call(`/api/recent/r${i}`, { cookie: admin, body: {} });
+      }
+      const { rows } = await pool.query(`SELECT count(*)::int AS n FROM "${schema}".recent WHERE user_id = (SELECT id FROM "${schema}".users WHERE lower(email) = 'ada@example.com')`);
+      expect(rows[0].n).toBe(20);
+      expect(((await call('/api/library', { cookie: admin })).body.recent as string[]).slice(0, 2)).toEqual(['r21', 'r20']);
+    });
   });
 
   it('starts again on a set-up schema without a setup code', async () => {

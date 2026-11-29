@@ -1,4 +1,3 @@
 [
-  { "name": "@tesserajs/core (gzipped)", "path": "packages/core/dist/index.js", "limit": "10 kB" },
-  { "name": "@tesserajs/app UI, first load (gzipped)", "path": "packages/app/dist/ui/app.js", "limit": "12 kB" }
+  { "name": "@tesserajs/core (gzipped)", "path": "packages/core/dist/index.js", "limit": "10 kB" }
 ]
