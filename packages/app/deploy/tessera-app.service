@@ -1,0 +1,42 @@
+# systemd unit for the Tessera app. Install:
+#   sudo cp tessera-app.service /etc/systemd/system/
+#   sudo systemctl daemon-reload && sudo systemctl enable --now tessera-app
+# ExecStart must be where npm put the command: check with `command -v tessera-app`.
+[Unit]
+Description=Tessera dashboards
+Documentation=https://github.com/amarrockz-code/tessera/tree/main/packages/app
+After=network-online.target postgresql.service
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=tessera
+Group=tessera
+EnvironmentFile=/etc/tessera/app.env
+ExecStart=/usr/bin/tessera-app serve
+Restart=on-failure
+RestartSec=5
+
+# The app needs the network and nothing else from the machine.
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+PrivateDevices=true
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectKernelLogs=true
+ProtectControlGroups=true
+ProtectClock=true
+ProtectHostname=true
+RestrictSUIDSGID=true
+RestrictRealtime=true
+RestrictNamespaces=true
+LockPersonality=true
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+CapabilityBoundingSet=
+SystemCallArchitectures=native
+# Not MemoryDenyWriteExecute: Node's JIT needs writable, executable memory.
+
+[Install]
+WantedBy=multi-user.target

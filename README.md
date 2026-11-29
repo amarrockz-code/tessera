@@ -16,7 +16,7 @@ Embeddable dashboard SDK: a Web Component plus a server-side query router that h
 | `@tesserajs/datasource-redis` | Phase 1 | Redis plugin: read-command allowlist, key-prefix scope, capped scans and rows, ACL write check. |
 | `@tesserajs/datasource-prometheus` | Phase 1 | Prometheus plugin: range/instant/label-values queries, escaped variables, range, step and series limits. |
 | `@tesserajs/store-postgres` | Phase 2 | Dashboards with version history and stale-save refusal, datasources with encrypted secrets, `tessera migrate` CLI. |
-| `@tesserajs/app` | Phase 4, not published yet | The standalone app: sign-in, users and roles, dashboards with folders, stars, search and settings; Datasources page coming. `tessera-app serve`. |
+| `@tesserajs/app` | Phase 4, not published yet | The standalone app: sign-in, users and roles, dashboards with folders, stars, search and settings, datasources. `tessera-app` CLI for serving and user admin. |
 
 The editor (Phase 2) is done. Phase 4, the standalone app, is in progress; `progress.md` has the steps.
 
@@ -77,10 +77,13 @@ What it has so far:
 | --- | --- | --- |
 | Dashboards (`/`) | everyone | Starred, recently viewed, folders and General; search by title (`?q=`). Editors also create folders and dashboards and import JSON |
 | A dashboard (`/d/<uid>`) | everyone it is shared with | The viewer and editor element; the time range and variable values stay in the URL (`from`, `to`, `vars`) so a view can be bookmarked. Editors also get Settings (title, folder, default time range, who can view, delete) and Export JSON |
+| Datasources (`/datasources`) | admins | Add, edit and test datasources; passwords are sealed with `TESSERA_SECRET_KEYS` |
 | Users (`/users`) | admins | Add people, change roles, reset passwords, disable accounts. An admin can't demote or disable themselves |
 | Your account (`/profile`) | everyone | Change password |
 
 Who sees a dashboard is decided by Tessera's access check: editors and admins see all of them; a viewer sees those whose access list has the viewer role or names them.
+
+To run it on a server (systemd, HTTPS proxy, terminal commands for users, backups, upgrades), see [packages/app/README.md](packages/app/README.md).
 
 ## Develop
 
@@ -254,6 +257,8 @@ loaded on the first click, so viewers never download it. In edit mode:
 - Saving from an outdated copy is refused. The editor then offers to load the newer version or to save over it.
 
 `<tessera-dashboard>` fires `tessera:saved` with `{ dashboard }` after a save, `tessera:time-change` with `{ from, to }` and `tessera:vars-change` with `{ vars }` (every variable's value) when a viewer changes them. To keep a view in the URL, write those back and pass them in as `time-from`, `time-to` and `vars` (JSON) when the page loads.
+
+A host can also give datasource admins a page of their own: `await loadEditor()` (exported by `@tesserajs/element`) defines the editor elements, then `<tessera-datasource-admin api="/tessera" inline>` renders the list and form in the page instead of as a modal, in the page's light or dark theme.
 
 For a **New dashboard** button, `GET /dashboards` returns `canCreate`, and `createDashboard` makes an empty one to open and edit:
 

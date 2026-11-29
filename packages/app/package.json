@@ -30,10 +30,11 @@
   },
   "files": [
     "dist",
-    "public"
+    "public",
+    "deploy"
   ],
   "scripts": {
-    "build": "tsup",
+    "build": "node -e \"require('fs').rmSync('dist',{recursive:true,force:true})\" && tsup",
     "typecheck": "tsc -p tsconfig.json",
     "start": "node dist/cli.js serve"
   },

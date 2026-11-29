@@ -189,6 +189,8 @@ export async function createApp(options: AppOptions): Promise<TesseraApp> {
     if (key === 'GET /health') return json({ ok: true, migrations: { store: LATEST_MIGRATION, app: LATEST_APP_MIGRATION } });
 
     if (key === 'GET /session') {
+      // The first admin may have been made with `tessera-app user create` meanwhile.
+      if (setupDigest && (await users.count()) > 0) setupDigest = undefined;
       const user = await userFrom(req);
       return json({ user: user ? publicUser(user) : null, setupNeeded: setupDigest !== undefined, datasources: !!options.keyring });
     }
