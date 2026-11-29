@@ -12,7 +12,8 @@ import redis from '@tesserajs/datasource-redis';
 import prometheus from '@tesserajs/datasource-prometheus';
 import { LATEST_APP_MIGRATION, migrateApp } from './migrations.js';
 import { dummyHash, hashPassword, passwordProblem, verifyPassword } from './password.js';
-import { userStore, type User } from './users.js';
+import { libraryStore } from './library.js';
+import { ROLES, userStore, type Role, type User } from './users.js';
 
 export interface AppOptions {
   /** A pool you manage; otherwise one is made from connectionString and closed by close(). */
@@ -39,6 +40,8 @@ export interface TesseraApp {
 
 const COOKIE = 'tessera_session';
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+const UID = '([A-Za-z0-9_-]{1,64})';
+const ID = '([A-Za-z0-9_-]{1,40})';
 const LOGIN_FAILURES = 10;
 const FAILURE_WINDOW_MS = 15 * 60_000;
 
@@ -118,6 +121,7 @@ export async function createApp(options: AppOptions): Promise<TesseraApp> {
   await migrateApp(pool, schema);
 
   const users = userStore(pool, schema, sessionDays);
+  const library = libraryStore(pool, schema);
   const store = postgresStore({ pool, schema, ...(options.keyring && { keyring: options.keyring }) });
 
   let setupDigest: string | undefined;
@@ -232,18 +236,128 @@ export async function createApp(options: AppOptions): Promise<TesseraApp> {
       return json({ ok: true }, 200, { 'set-cookie': sessionCookie(req, null) });
     }
 
+    // Everything below needs a signed-in user.
+    const me = await userFrom(req);
+    if (!me) throw new HttpError(401, 'Not signed in');
+    const need = (...roles: Role[]) => {
+      if (!roles.includes(me.role)) throw new HttpError(403, 'You do not have permission to do this');
+    };
+    const match = (method: string, pattern: string) => (req.method === method ? new RegExp(`^${pattern}$`).exec(route) : null);
+    const title = (v: unknown) => {
+      const t = str(v, 100);
+      if (!t) throw new HttpError(400, 'Enter a title');
+      return t;
+    };
+    let m: RegExpExecArray | null;
+
     if (key === 'POST /password') {
-      const user = await userFrom(req);
-      if (!user) throw new HttpError(401, 'Not signed in');
       const b = await body(req);
-      const stored = await users.passwordHash(user.id);
+      const stored = await users.passwordHash(me.id);
       if (!stored || !(await verifyPassword(typeof b.current === 'string' ? b.current : '', stored))) {
         throw new HttpError(403, 'Your current password is not right');
       }
       const problem = passwordProblem(b.next);
       if (problem) throw new HttpError(400, problem);
-      await users.setPassword(user.id, await hashPassword(b.next as string));
-      await users.deleteSessions(user.id, tokenFrom(req));
+      await users.setPassword(me.id, await hashPassword(b.next as string));
+      await users.deleteSessions(me.id, tokenFrom(req));
+      return json({ ok: true });
+    }
+
+    // Folders, stars and recent views. Which dashboards a user may see is still Tessera's access
+    // check (/tessera/dashboards); these only arrange them.
+    if (key === 'GET /library') return json(await library.forUser(me.id));
+
+    if (key === 'POST /folders') {
+      need('editor', 'admin');
+      const folder = await library.createFolder(title((await body(req)).title));
+      if (!folder) throw new HttpError(409, 'A folder with that title exists');
+      return json({ folder }, 201);
+    }
+    if ((m = match('PATCH', `/folders/${ID}`))) {
+      need('editor', 'admin');
+      const out = await library.renameFolder(m[1]!, title((await body(req)).title));
+      if (out === 'missing') throw new HttpError(404, 'Folder not found');
+      if (out === 'taken') throw new HttpError(409, 'A folder with that title exists');
+      return json({ folder: out });
+    }
+    if ((m = match('DELETE', `/folders/${ID}`))) {
+      need('editor', 'admin');
+      const out = await library.deleteFolder(m[1]!);
+      if (out === 'missing') throw new HttpError(404, 'Folder not found');
+      if (out === 'not-empty') throw new HttpError(409, 'Move its dashboards out first');
+      return json({ deleted: true });
+    }
+    if ((m = match('PUT', `/dashboards/${UID}/folder`))) {
+      need('editor', 'admin');
+      const folderId = (await body(req)).folderId;
+      if (folderId !== null && typeof folderId !== 'string') throw new HttpError(400, 'Expected { folderId } (null for none)');
+      if (!(await library.placeDashboard(m[1]!, folderId))) throw new HttpError(404, 'Dashboard or folder not found');
+      return json({ ok: true });
+    }
+    if ((m = match('PUT', `/stars/${UID}`) ?? match('DELETE', `/stars/${UID}`))) {
+      if (!(await library.star(me.id, m[1]!, req.method === 'PUT'))) throw new HttpError(404, 'Dashboard not found');
+      return json({ ok: true });
+    }
+    if ((m = match('POST', `/recent/${UID}`))) {
+      if (!(await library.viewed(me.id, m[1]!))) throw new HttpError(404, 'Dashboard not found');
+      return json({ ok: true });
+    }
+
+    // Names for dashboard access lists.
+    if (key === 'GET /people') {
+      need('editor', 'admin');
+      const people = (await users.list()).filter((u) => !u.disabled).map((u) => ({ id: u.id, name: u.name, email: u.email }));
+      return json({ people });
+    }
+
+    // User administration. An admin can't demote or disable themselves, so one admin always remains.
+    if (key === 'GET /users') {
+      need('admin');
+      return json({ users: (await users.list()).map((u) => ({ ...publicUser(u), disabled: u.disabled, createdAt: u.createdAt, lastLoginAt: u.lastLoginAt })) });
+    }
+    if (key === 'POST /users') {
+      need('admin');
+      const b = await body(req);
+      const email = str(b.email, 254);
+      const name = str(b.name, 100);
+      if (!EMAIL.test(email)) throw new HttpError(400, 'Enter an email address');
+      if (!name) throw new HttpError(400, 'Enter a name');
+      if (!ROLES.includes(b.role as Role)) throw new HttpError(400, 'Role must be viewer, editor or admin');
+      const problem = passwordProblem(b.password);
+      if (problem) throw new HttpError(400, problem);
+      const user = await users.create({ email, name, role: b.role as Role, passwordHash: await hashPassword(b.password as string) });
+      if (!user) throw new HttpError(409, 'Someone already has that email');
+      return json({ user: publicUser(user) }, 201);
+    }
+    if ((m = match('PATCH', `/users/${ID}`))) {
+      need('admin');
+      const b = await body(req);
+      const change: { name?: string; role?: Role; disabled?: boolean } = {};
+      if (b.name !== undefined) change.name = title(b.name);
+      if (b.role !== undefined) {
+        if (!ROLES.includes(b.role as Role)) throw new HttpError(400, 'Role must be viewer, editor or admin');
+        change.role = b.role as Role;
+      }
+      if (b.disabled !== undefined) {
+        if (typeof b.disabled !== 'boolean') throw new HttpError(400, 'disabled must be true or false');
+        change.disabled = b.disabled;
+      }
+      if (m[1] === me.id && ((change.role && change.role !== 'admin') || change.disabled)) {
+        throw new HttpError(409, 'You can not demote or disable yourself; ask another admin');
+      }
+      const user = await users.update(m[1]!, change);
+      if (!user) throw new HttpError(404, 'User not found');
+      return json({ user: { ...publicUser(user), disabled: user.disabled } });
+    }
+    if ((m = match('POST', `/users/${ID}/password`))) {
+      need('admin');
+      const b = await body(req);
+      const problem = passwordProblem(b.password);
+      if (problem) throw new HttpError(400, problem);
+      if (!(await users.get(m[1]!))) throw new HttpError(404, 'User not found');
+      await users.setPassword(m[1]!, await hashPassword(b.password as string));
+      // Their sessions end; an admin resetting their own keeps this one.
+      await users.deleteSessions(m[1]!, m[1] === me.id ? tokenFrom(req) : undefined);
       return json({ ok: true });
     }
 

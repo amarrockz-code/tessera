@@ -47,6 +47,8 @@
     "pg": "^8.23.1"
   },
   "devDependencies": {
+    "@tesserajs/core": "workspace:*",
+    "@tesserajs/element": "workspace:*",
     "@types/pg": "^8.23.1",
     "lit": "^3.3.3"
   }

@@ -99,6 +99,12 @@ importers:
         specifier: ^8.23.1
         version: 8.23.1
     devDependencies:
+      '@tesserajs/core':
+        specifier: workspace:*
+        version: link:../core
+      '@tesserajs/element':
+        specifier: workspace:*
+        version: link:../element
       '@types/pg':
         specifier: ^8.23.1
         version: 8.23.1

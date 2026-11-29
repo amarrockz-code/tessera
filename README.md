@@ -16,7 +16,7 @@ Embeddable dashboard SDK: a Web Component plus a server-side query router that h
 | `@tesserajs/datasource-redis` | Phase 1 | Redis plugin: read-command allowlist, key-prefix scope, capped scans and rows, ACL write check. |
 | `@tesserajs/datasource-prometheus` | Phase 1 | Prometheus plugin: range/instant/label-values queries, escaped variables, range, step and series limits. |
 | `@tesserajs/store-postgres` | Phase 2 | Dashboards with version history and stale-save refusal, datasources with encrypted secrets, `tessera migrate` CLI. |
-| `@tesserajs/app` | Phase 4, not published yet | The standalone app: first-run setup, sign-in, roles, and (coming) dashboards, folders, users and datasources pages. `tessera-app serve`. |
+| `@tesserajs/app` | Phase 4, not published yet | The standalone app: sign-in, users and roles, dashboards with folders, stars, search and settings; Datasources page coming. `tessera-app serve`. |
 
 The editor (Phase 2) is done. Phase 4, the standalone app, is in progress; `progress.md` has the steps.
 
@@ -56,7 +56,7 @@ With `DEMO_STORE_URL` (a Postgres database for the store, e.g. `tessera_dev`) th
 pnpm app         # builds, then serves http://127.0.0.1:3101 with the settings in .env.app
 ```
 
-`packages/app` runs Tessera with its own sign-in, for services that have no UI to host it. It keeps everything in one Postgres schema: store-postgres' dashboards and datasources plus its own `users` and `sessions` tables (`app_migrations`). Both sets of migrations run on start.
+`packages/app` runs Tessera with its own sign-in, for services that have no UI to host it. It keeps everything in one Postgres schema: store-postgres' dashboards and datasources plus its own tables for users, sessions, folders, stars and recent views (`app_migrations`). Both sets of migrations run on start.
 
 | Setting | Meaning |
 | --- | --- |
@@ -70,6 +70,17 @@ pnpm app         # builds, then serves http://127.0.0.1:3101 with the settings i
 The local `.env.app` (gitignored) points at the `tessera_app_dev` database. On the first start with no users, the log prints a one-time setup code; the setup page asks for it before creating the first admin. Roles: `viewer` views, `editor` also builds dashboards and runs ad-hoc queries, `admin` also manages datasources.
 
 Sign-in details: scrypt password hashes; an HttpOnly, SameSite=Lax session cookie whose SHA-256 is the only copy in the database; sessions slide to 14 days of inactivity; 10 failed sign-ins for one email lock it for 15 minutes; a password change signs out the other sessions.
+
+What it has so far:
+
+| Page | Who | What |
+| --- | --- | --- |
+| Dashboards (`/`) | everyone | Starred, recently viewed, folders and General; search by title (`?q=`). Editors also create folders and dashboards and import JSON |
+| A dashboard (`/d/<uid>`) | everyone it is shared with | The viewer and editor element; the time range and variable values stay in the URL (`from`, `to`, `vars`) so a view can be bookmarked. Editors also get Settings (title, folder, default time range, who can view, delete) and Export JSON |
+| Users (`/users`) | admins | Add people, change roles, reset passwords, disable accounts. An admin can't demote or disable themselves |
+| Your account (`/profile`) | everyone | Change password |
+
+Who sees a dashboard is decided by Tessera's access check: editors and admins see all of them; a viewer sees those whose access list has the viewer role or names them.
 
 ## Develop
 
@@ -242,7 +253,7 @@ loaded on the first click, so viewers never download it. In edit mode:
 - **History** lists saved versions; Restore puts one in the editor, and saving makes it a new version.
 - Saving from an outdated copy is refused. The editor then offers to load the newer version or to save over it.
 
-`<tessera-dashboard>` fires `tessera:saved` with `{ dashboard }` after a save.
+`<tessera-dashboard>` fires `tessera:saved` with `{ dashboard }` after a save, `tessera:time-change` with `{ from, to }` and `tessera:vars-change` with `{ vars }` (every variable's value) when a viewer changes them. To keep a view in the URL, write those back and pass them in as `time-from`, `time-to` and `vars` (JSON) when the page loads.
 
 For a **New dashboard** button, `GET /dashboards` returns `canCreate`, and `createDashboard` makes an empty one to open and edit:
 

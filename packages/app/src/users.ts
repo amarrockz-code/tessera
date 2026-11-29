@@ -78,6 +78,41 @@ export function userStore(pool: pg.Pool, schema: string, sessionDays: number) {
       }
     },
 
+    async list(): Promise<User[]> {
+      const { rows } = await pool.query<UserRow>(`SELECT ${cols} FROM ${s}.users ORDER BY lower(name), lower(email)`);
+      return rows.map(toUser);
+    },
+
+    async get(id: string): Promise<User | undefined> {
+      const { rows } = await pool.query<UserRow>(`SELECT ${cols} FROM ${s}.users WHERE id = $1`, [id]);
+      return rows[0] && toUser(rows[0]);
+    },
+
+    /** Undefined when the email is taken. */
+    async create(input: NewUser): Promise<User | undefined> {
+      try {
+        const { rows } = await pool.query<UserRow>(
+          `INSERT INTO ${s}.users (id, email, name, password_hash, role) VALUES ($1, $2, $3, $4, $5) RETURNING ${cols}`,
+          [randomBytes(12).toString('base64url'), input.email, input.name, input.passwordHash, input.role],
+        );
+        return toUser(rows[0]!);
+      } catch (err) {
+        if ((err as { code?: string }).code === '23505') return undefined;
+        throw err;
+      }
+    },
+
+    /** Changes the given fields; disabling also ends the user's sessions. Undefined when there is no such user. */
+    async update(id: string, change: { name?: string; role?: Role; disabled?: boolean }): Promise<User | undefined> {
+      const { rows } = await pool.query<UserRow>(
+        `UPDATE ${s}.users SET name = coalesce($2, name), role = coalesce($3, role), disabled = coalesce($4, disabled)
+         WHERE id = $1 RETURNING ${cols}`,
+        [id, change.name ?? null, change.role ?? null, change.disabled ?? null],
+      );
+      if (rows[0] && change.disabled) await pool.query(`DELETE FROM ${s}.sessions WHERE user_id = $1`, [id]);
+      return rows[0] && toUser(rows[0]);
+    },
+
     /** With the password hash, for sign-in only. */
     async findForLogin(email: string): Promise<(User & { passwordHash: string }) | undefined> {
       const { rows } = await pool.query<UserRow>(`SELECT ${cols} FROM ${s}.users WHERE lower(email) = lower($1)`, [email]);
