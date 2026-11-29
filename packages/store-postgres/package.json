@@ -1,6 +1,6 @@
 {
   "name": "@tesserajs/store-postgres",
-  "version": "0.0.0",
+  "version": "0.1.0",
   "description": "PostgreSQL storage for Tessera: versioned dashboards, datasources with encrypted secrets, and the tessera migrate CLI.",
   "keywords": [
     "tessera",
