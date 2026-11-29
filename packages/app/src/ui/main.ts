@@ -8,6 +8,7 @@ import { controls } from './styles.js';
 const lazy: Record<string, () => Promise<unknown>> = {
   dashboard: () => import('./dashboard-page.js'),
   users: () => import('./users-page.js'),
+  datasources: () => import('./datasources-page.js'),
 };
 
 /** The app: setup or sign-in, then the signed-in layout with a page per path. */
@@ -154,6 +155,11 @@ export class TesseraApp extends LitElement {
     const d = /^\/d\/([A-Za-z0-9_-]{1,64})$/.exec(p);
     if (d) return this.needs('dashboard') ? html`<tessera-dashboard-page .user=${user} .uid=${d[1]!}></tessera-dashboard-page>` : nothing;
     if (p === '/users') return this.needs('users') ? html`<tessera-users-page .me=${user}></tessera-users-page>` : nothing;
+    if (p === '/datasources') {
+      return this.needs('datasources')
+        ? html`<tessera-datasources-page .me=${user} ?enabled=${this.session?.datasources ?? false}></tessera-datasources-page>`
+        : nothing;
+    }
     if (p === '/profile') return html`<tessera-profile-page .user=${user}></tessera-profile-page>`;
     return html`<div class="card"><h1>Page not found</h1><p class="muted"><a href="/">Back to dashboards</a></p></div>`;
   }
@@ -181,6 +187,7 @@ export class TesseraApp extends LitElement {
       <aside id="menu" class=${this.menuOpen ? 'open' : ''}>
         <nav class="main" aria-label="Main">
           ${this.link('/', 'Dashboards', onDashboards)}
+          ${user.role === 'admin' ? this.link('/datasources', 'Datasources', this.path === '/datasources') : nothing}
           ${user.role === 'admin' ? this.link('/users', 'Users', this.path === '/users') : nothing}
           ${this.link('/profile', 'Your account', this.path === '/profile')}
         </nav>

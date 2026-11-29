@@ -156,6 +156,15 @@ describe.skipIf(!ready)('standalone app (browser)', () => {
     await page.getByRole('status').filter({ hasText: 'Vera Viewer can now sign in' }).waitFor();
     expect(await page.getByRole('combobox', { name: 'Role of Ada Admin' }).isDisabled()).toBe(true);
 
+    // Datasources: the element's admin, inline in the page.
+    await menu().getByRole('link', { name: 'Datasources' }).click();
+    const admin = page.getByRole('region', { name: 'Datasources' });
+    await admin.getByText('fakesql · db').waitFor();
+    expect(await admin.getByRole('button', { name: 'Close' }).count()).toBe(0);
+    await admin.getByRole('button', { name: 'Add datasource' }).click();
+    await admin.getByRole('button', { name: 'Test connection' }).click();
+    await admin.getByText('ok', { exact: true }).waitFor();
+
     // Home: a folder, a new dashboard in it, and an imported one.
     await menu().getByRole('link', { name: 'Dashboards' }).click();
     await page.getByRole('button', { name: 'New folder' }).click();
@@ -211,6 +220,7 @@ describe.skipIf(!ready)('standalone app (browser)', () => {
     await page.getByRole('link', { name: 'Revenue' }).waitFor();
     expect(await page.getByRole('button', { name: 'New dashboard' }).count()).toBe(0);
     expect(await page.getByRole('link', { name: 'Users' }).count()).toBe(0);
+    expect(await page.getByRole('link', { name: 'Datasources' }).count()).toBe(0);
     await page.getByRole('link', { name: 'KPIs 2026' }).click();
     await page.locator('tessera-panel').getByText('42').waitFor();
     expect(await page.getByRole('button', { name: 'Settings' }).count()).toBe(0);

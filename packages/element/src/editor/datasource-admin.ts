@@ -1,5 +1,5 @@
 import { LitElement, css, html, nothing } from 'lit';
-import { controlStyles } from '../theme.js';
+import { controlStyles, resolveMode, themeStyles } from '../theme.js';
 import { forgetDatasources, getJson, message, request, type DatasourceInfo, type DatasourceList, type PluginInfo } from './api.js';
 
 type Schema = Record<string, unknown>;
@@ -28,10 +28,15 @@ const human = (name: string) => {
  * each plugin's configSchema, and test a connection before saving. Secrets are write-only: the
  * server says which are set, never their values. Datasources set in server config are listed
  * read-only. Fires `change` after a save or delete, and `close`.
+ *
+ * With `inline` it is a block in the page instead of a modal (a host's Datasources page): no Close
+ * button, and it applies the theme itself (from `theme`, else the page's), as <tessera-dashboard> does.
  */
 export class TesseraDatasourceAdmin extends LitElement {
   static override properties = {
     api: { type: String },
+    inline: { type: Boolean, reflect: true },
+    theme: { type: String },
     list: { state: true },
     form: { state: true },
     status: { state: true },
@@ -39,23 +44,32 @@ export class TesseraDatasourceAdmin extends LitElement {
   };
 
   declare api: string;
+  declare inline: boolean;
+  declare theme: string | undefined;
   declare list: DatasourceList | null;
   declare form: Form | null;
   declare status: Status;
   declare busy: boolean;
   private saved = '';
+  private themeObserver?: MutationObserver;
+  private readonly onThemeChange = () => {
+    this.dataset.mode = resolveMode(this.theme);
+  };
 
   constructor() {
     super();
     this.api = '';
+    this.inline = false;
     this.list = null;
     this.form = null;
     this.status = null;
     this.busy = false;
   }
 
-  static override styles = [controlStyles, css`
+  static override styles = [themeStyles, controlStyles, css`
     :host { position: fixed; inset: 0; z-index: 1000; display: flex; align-items: center; justify-content: center; padding: 24px; background: rgba(10, 14, 22, 0.35); }
+    :host([inline]) { position: static; z-index: auto; display: block; padding: 0; background: none; }
+    :host([inline]) .dialog { width: 100%; max-height: none; }
     .dialog {
       display: flex; flex-direction: column; width: min(960px, 100%); max-height: 100%; overflow: hidden;
       background: var(--tsr-panel-bg); color: var(--tsr-text); border-radius: var(--tsr-radius); box-shadow: var(--tsr-panel-shadow);
@@ -85,11 +99,23 @@ export class TesseraDatasourceAdmin extends LitElement {
 
   override connectedCallback() {
     super.connectedCallback();
+    if (this.inline) {
+      this.onThemeChange();
+      this.themeObserver = new MutationObserver(this.onThemeChange);
+      for (const el of [document.documentElement, document.body]) {
+        this.themeObserver.observe(el, { attributes: true, attributeFilter: ['class', 'data-theme', 'style'] });
+      }
+    }
     void this.load();
   }
 
+  override disconnectedCallback() {
+    super.disconnectedCallback();
+    this.themeObserver?.disconnect();
+  }
+
   override firstUpdated() {
-    this.renderRoot.querySelector<HTMLElement>('.dialog')?.focus();
+    if (!this.inline) this.renderRoot.querySelector<HTMLElement>('.dialog')?.focus();
   }
 
   private async load(selectId?: string) {
@@ -330,9 +356,10 @@ export class TesseraDatasourceAdmin extends LitElement {
 
   override render() {
     const list = this.list;
-    return html`<div class="dialog" role="dialog" aria-modal="true" aria-label="Datasources" tabindex="-1"
-      @keydown=${(e: KeyboardEvent) => e.key === 'Escape' && this.close()}>
-      <header><h3>Datasources</h3><button @click=${() => this.close()}>Close</button></header>
+    const header = html`<header><h3>Datasources</h3>${this.inline ? nothing : html`<button @click=${() => this.close()}>Close</button>`}</header>`;
+    return html`<div class="dialog" role=${this.inline ? 'region' : 'dialog'} aria-modal=${this.inline ? nothing : 'true'} aria-label="Datasources" tabindex="-1"
+      @keydown=${(e: KeyboardEvent) => !this.inline && e.key === 'Escape' && this.close()}>
+      ${header}
       <div class="body">
         <div>
           <ol>
