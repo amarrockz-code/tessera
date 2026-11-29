@@ -17,7 +17,7 @@ import {
   type VariableDef,
 } from '@tesserajs/core';
 import { SafeQueryError, type DatasourceInstance, type DatasourcePlugin, type QueryContext } from './plugin.js';
-import { VersionConflictError, type DashboardStore, type DatasourceStore, type WritableDashboardStore } from './store.js';
+import { VersionConflictError, type DashboardStore, type DashboardVersionInfo, type DatasourceStore, type WritableDashboardStore } from './store.js';
 
 export type Permission = 'dashboard.view' | 'dashboard.edit' | 'query.adhoc' | 'datasource.manage';
 
@@ -297,6 +297,9 @@ export function createTessera(config: TesseraConfig) {
         dashboard: editor ? d : forViewer(d),
         variableOptions: await queryOptions(d.variables, req.signal),
         canEdit: editor,
+        // The editor UI: saving needs a writable store, previewing unsaved queries needs query.adhoc.
+        canSave: editor && typeof (config.store as Partial<WritableDashboardStore>).save === 'function',
+        canPreview: can(user, 'query.adhoc'),
       });
     }
 
@@ -404,6 +407,20 @@ export function createTessera(config: TesseraConfig) {
       const merged = { ...kept, ...Object.fromEntries(Object.entries(secrets).filter(([, v]) => v !== null)) };
       for (const [f, v] of Object.entries(secrets)) if (v === null) delete (merged as Record<string, unknown>)[f];
       return json(await testInstance(async () => plugin.create({ ...cfg, ...merged }) as DatasourceInstance<unknown>, true));
+    }
+
+    // Tables and columns for the editor's SQL autocomplete. Anyone who may run ad-hoc queries could read them anyway.
+    const schemaOf = /^\/datasources\/([A-Za-z0-9_-]{1,64})\/schema$/.exec(path);
+    if (req.method === 'GET' && schemaOf) {
+      need(user, 'query.adhoc');
+      if (!(await datasourceIds()).has(schemaOf[1]!)) throw new HttpError(404, 'Datasource not found');
+      const inst = await instance(schemaOf[1]!);
+      if (!inst.schema) return json({ tables: [], supported: false });
+      try {
+        return json({ ...(await inst.schema(req.signal)), supported: true });
+      } catch (err) {
+        return json({ error: errorMessage(err, true, requestId) }, 502);
+      }
     }
 
     const ds = /^\/datasources\/([A-Za-z0-9_-]{1,64})$/.exec(path);
@@ -575,12 +592,51 @@ export function createTessera(config: TesseraConfig) {
   return { handle, dispose };
 }
 
-/** Dashboards kept in memory, e.g. loaded from JSON files. For saving, see @tesserajs/store-postgres. */
-export function memoryStore(dashboards: Dashboard[]): DashboardStore {
-  return {
-    list: async () => dashboards,
-    get: async (uid) => dashboards.find((d) => d.uid === uid),
+/**
+ * Dashboards kept in memory, e.g. loaded from JSON files. Read-only unless `writable` is set; then
+ * saves and their history live only until the process exits (demos, tests). For real saving, see
+ * @tesserajs/store-postgres.
+ */
+export function memoryStore(dashboards: Dashboard[]): DashboardStore;
+export function memoryStore(dashboards: Dashboard[], opts: { writable: true }): WritableDashboardStore;
+export function memoryStore(dashboards: Dashboard[], opts?: { writable?: boolean }): DashboardStore {
+  if (!opts?.writable) {
+    return {
+      list: async () => dashboards,
+      get: async (uid) => dashboards.find((d) => d.uid === uid),
+    };
+  }
+  const current = new Map<string, Dashboard>();
+  const history = new Map<string, Array<{ d: Dashboard; info: DashboardVersionInfo }>>();
+  const record = (d: Dashboard, userId?: string, message?: string) => {
+    const list = history.get(d.uid) ?? [];
+    list.unshift({ d, info: { version: d.version!, createdAt: new Date().toISOString(), createdBy: userId ?? null, message: message ?? null } });
+    history.set(d.uid, list);
   };
+  for (const d of dashboards) {
+    const v1 = { ...d, version: 1 };
+    current.set(d.uid, v1);
+    record(v1);
+  }
+  const store: WritableDashboardStore = {
+    list: async () => [...current.values()],
+    get: async (uid) => current.get(uid),
+    async save(d, { expectedVersion, userId, message }) {
+      const now = current.get(d.uid)?.version ?? 0;
+      if (now !== expectedVersion) throw new VersionConflictError(current.has(d.uid) ? now : null);
+      const saved = { ...validateDashboard(d), version: now + 1 };
+      current.set(d.uid, saved);
+      record(saved, userId, message);
+      return saved;
+    },
+    async delete(uid) {
+      history.delete(uid);
+      return current.delete(uid);
+    },
+    versions: async (uid) => (history.get(uid) ?? []).map((v) => v.info),
+    getVersion: async (uid, n) => history.get(uid)?.find((v) => v.info.version === n)?.d,
+  };
+  return store;
 }
 
 /** JSON with sorted object keys, so equal values give equal cache keys. */

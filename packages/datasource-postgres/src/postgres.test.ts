@@ -52,6 +52,14 @@ describe.skipIf(!url)('postgres datasource (live)', () => {
     expect(frame!.fields[2]!.values).toEqual([1, 1]);
   });
 
+  it('lists readable tables and columns, without system catalogs', async () => {
+    const { tables } = await ds.schema!(new AbortController().signal);
+    for (const t of tables) {
+      expect(t.name).not.toMatch(/^(pg_catalog|information_schema)\./);
+      expect(t.columns.length).toBeGreaterThan(0);
+    }
+  });
+
   it('blocks writes through the read-only transaction', async () => {
     await expect(ds.query({ rawSql: 'CREATE TEMP TABLE tessera_probe (a int)' }, ctx())).rejects.toThrow(/read-only transaction/);
   });
