@@ -3,8 +3,8 @@
 ## Phase 0: repo
 - [x] pnpm monorepo, tsup builds (ESM + CJS + d.ts), vitest, size-limit, changesets {priority: high, status: done}
 - [x] Verify packed packages install and import (ESM and CJS) outside the repo {priority: high, status: done}
-- [x] Registry: public npm, org `tesserajs` (packages renamed to `@tesserajs/*`); CI runs `pnpm check` with native services; Changesets release workflow publishes with `NPM_TOKEN` {priority: low, status: done}
-- [ ] Switch npm publishing to trusted publishing (OIDC) after the first release, then delete the `NPM_TOKEN` secret (granular write tokens expire in about 90 days) {priority: medium, status: pending}
+- [x] Registry: public npm, org `tesserajs` (packages renamed to `@tesserajs/*`); CI runs `pnpm check` with native services; Changesets release workflow publishes through npm trusted publishing (OIDC) {priority: low, status: done}
+- [x] Switched to trusted publishing: npm silently dropped publishes from the bypass-2FA token (left only `0.0.0-stage` placeholders) {priority: medium, status: done}
 
 ## Phase 1: viewer in myrooots admin
 - [x] core: dashboard model, schemaVersion migrations, time ranges, intervals, variable validation {priority: high, status: done}
