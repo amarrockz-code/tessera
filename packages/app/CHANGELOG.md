@@ -1,5 +1,18 @@
 # @tesserajs/app
 
+## 0.1.1
+
+### Patch Changes
+
+- Updated dependencies [0ad8996]
+- Updated dependencies [0ad8996]
+  - @tesserajs/server@0.3.0
+  - @tesserajs/datasource-prometheus@0.2.0
+  - @tesserajs/datasource-mysql@0.2.1
+  - @tesserajs/datasource-postgres@0.2.1
+  - @tesserajs/datasource-redis@0.1.2
+  - @tesserajs/store-postgres@0.1.2
+
 ## 0.1.0
 
 ### Minor Changes

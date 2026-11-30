@@ -1,6 +1,6 @@
 {
   "name": "@tesserajs/datasource-prometheus",
-  "version": "0.1.1",
+  "version": "0.2.0",
   "description": "Prometheus datasource for Tessera: range and step limits, escaped label values.",
   "keywords": [
     "tessera",

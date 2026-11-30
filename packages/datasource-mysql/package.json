@@ -1,6 +1,6 @@
 {
   "name": "@tesserajs/datasource-mysql",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "description": "MySQL datasource for Tessera: read-only session, MAX_EXECUTION_TIME, row cap.",
   "keywords": [
     "tessera",
