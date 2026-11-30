@@ -343,15 +343,16 @@ CI (`.github/workflows/ci.yml`) runs `pnpm check` on every push and pull request
 
 1. In the change's pull request, run `pnpm changeset`, pick the packages and the bump (patch, minor, major) and write one line for the changelog. Commit the generated `.changeset/*.md`.
 2. After it merges, the Release workflow opens a "Version Packages" pull request that bumps versions and writes the changelogs.
-3. Merging that pull request publishes the changed packages to npm with provenance, through npm trusted publishing: no npm token is stored. Each package trusts `.github/workflows/release.yml` (`npm trust github <package> --repo amarrockz-code/tessera --file release.yml`), so a new package needs that once after its first publish. Do that first publish with `pnpm publish --no-provenance` from the package folder (plain `npm publish` keeps `workspace:*` dependencies, which nobody can install).
+3. Merging that pull request publishes the changed packages to npm with provenance, through npm trusted publishing: no npm token is stored. Each package trusts `.github/workflows/release.yml` (`npm trust github <package> --repo amarrockz-code/tessera --file release.yml`).
 
 **The app (`@tesserajs/app`)** is released the same way, and each npm release of it also builds the Docker image: the Release workflow calls `.github/workflows/docker.yml`, which installs that version from npm into `packages/app/docker/Dockerfile`, smoke-tests it, and pushes `ghcr.io/amarrockz-code/tessera-app` for amd64 and arm64. To rebuild an image for a version already on npm, run the "Docker image" workflow by hand with that version.
 
-Its first release needs three steps by hand, because a trusted publisher can only be added to a package that exists:
+**A new package** can't use trusted publishing for its first release, because a trusted publisher can only be added to a package that exists. Merge the "Version Packages" pull request as usual: the workflow publishes everything else and fails on the new package with `ENEEDAUTH`. Then, from an up-to-date `main`:
 
-1. Before merging the "Version Packages" pull request that follows the app's first merge to `main`, publish it once from an up-to-date `main`: `pnpm install && pnpm build && cd packages/app && pnpm publish --access public --no-provenance`. The workflow then skips 0.1.0, which is already on npm.
-2. On npmjs.com, `@tesserajs/app` → Settings → Trusted Publisher: GitHub Actions, repository `amarrockz-code/tessera`, workflow `release.yml`, allow publishing.
-3. Run the "Docker image" workflow by hand with version `0.1.0` (a hand publish doesn't trigger it), then on GitHub open the `tessera-app` package → Package settings → change visibility to Public.
+1. `npm login`, `pnpm install && pnpm build`.
+2. Publish it once by hand with `pnpm publish --access public --no-git-checks` from its folder (plain `npm publish` keeps `workspace:*` dependencies, which nobody can install). Provenance only works in CI, and a package's `publishConfig.provenance: true` wins over `--no-provenance`, so remove that line for this one publish and restore it afterwards. Publish after its dependencies' new versions are on npm, or it may depend on versions without the features it needs.
+3. Add the trusted publisher (`npm trust github ...` as above, or on npmjs.com under the package's Settings).
+4. For the app, run the "Docker image" workflow by hand with that version (a hand publish doesn't trigger it). The image on ghcr.io is public.
 
 While on 0.x, a minor bump may break the API.
 
