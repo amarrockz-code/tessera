@@ -100,7 +100,7 @@ For nginx, see [`deploy/nginx.conf.example`](deploy/nginx.conf.example) (certifi
 
 ## Docker
 
-The image `ghcr.io/amarrockz-code/tessera-app` (linux/amd64 and linux/arm64) is the npm package on Node 22, running as a non-root user. Tags: the exact version (`0.1.0`), the minor line (`0.1`) and `latest`.
+The image `ghcr.io/amarrockz-code/tessera-app` (linux/amd64 and linux/arm64) is the npm package on Node 22, running as a non-root user. Tags: the exact version (`0.1.1`), the minor line (`0.1`) and `latest`.
 
 **With a Postgres you already have:**
 

@@ -11,7 +11,7 @@ This repo is public. Commit messages, docs, code, comments, test data and demo d
 - SQL datasources run every query in a read-only transaction with a statement timeout and row cap. The read-only transaction is the control (MySQL: a read-only session, since DDL commits implicitly); statement checks are a convenience.
 - Errors: throw `SafeQueryError` only for messages safe to show viewers. Driver errors may echo SQL or schema names and are shown to editors only.
 - Browser packages (`core`, later `viz`, `element`, `react`) target ES2019 and must not import Node APIs. Server packages target node20 and ship ESM + CJS.
-- `packages/app` (the standalone app) is an app, not a library: ESM only, node20, its browser UI in `src/ui` (ES2019, Lit bundled into `dist/ui`). It stays `private` until its release step. Its auth rules: no session token stored in clear (SHA-256 only), Origin check on every API POST, and every new `/api` route that changes state needs a live test.
+- `packages/app` (the standalone app) is an app, not a library: ESM only, node20, its browser UI in `src/ui` (ES2019, Lit bundled into `dist/ui`). Published as `@tesserajs/app` (0.1.1 first) and as the Docker image below. Its auth rules: no session token stored in clear (SHA-256 only), Origin check on every API POST, and every new `/api` route that changes state needs a live test.
 - TypeScript stays on 6.x until tsup supports TypeScript 7's declaration output.
 - No Docker locally (workspace rule): local Postgres/Redis are native installs. The one exception is the public image of the app, `packages/app/docker/Dockerfile`, which only GitHub Actions builds and pushes (`.github/workflows/docker.yml`); never build or run it on this machine.
 
